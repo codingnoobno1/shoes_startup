@@ -11,6 +11,7 @@ import {
 } from "@/data/themes";
 
 const validThemeIds = new Set(storeThemes.map((theme) => theme.id));
+const STUDIO_ENABLED_BY_ENV = process.env.NEXT_PUBLIC_ENABLE_THEME_STUDIO !== "false";
 
 function themeSnapshot() {
   if (typeof window === "undefined") return DEFAULT_THEME_ID;
@@ -27,9 +28,19 @@ function subscribeTheme(callback: () => void) {
   };
 }
 
+function previewQuerySnapshot() {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("preview") === "themes";
+}
+
+function subscribeNoop() {
+  return () => {};
+}
+
 export function ThemeEngine() {
   const pathname = usePathname();
   const activeId = useSyncExternalStore(subscribeTheme, themeSnapshot, () => DEFAULT_THEME_ID);
+  const queryPreview = useSyncExternalStore(subscribeNoop, previewQuerySnapshot, () => false);
   const [open, setOpen] = useState(false);
   const [detailId, setDetailId] = useState(activeId);
   const activeTheme = getStoreTheme(activeId);
@@ -44,7 +55,7 @@ export function ThemeEngine() {
     document.documentElement.dataset.theme = activeId;
   }, [activeId, isAdmin]);
 
-  if (isAdmin) return null;
+  if (isAdmin || (!STUDIO_ENABLED_BY_ENV && !queryPreview)) return null;
 
   function applyTheme(id: string) {
     window.localStorage.setItem(THEME_STORAGE_KEY, id);
@@ -66,12 +77,12 @@ export function ThemeEngine() {
       {open && <button className="themeStudioScrim" onClick={() => setOpen(false)} aria-label="Close theme studio" />}
       <aside className={`themeStudioPanel ${open ? "open" : ""}`} aria-hidden={!open} aria-label="Storefront theme studio">
         <header className="themeStudioHead">
-          <div><span>Client presentation mode</span><h2>Theme Studio</h2><p>Switch the entire storefront direction live.</p></div>
+          <div><span>Client presentation mode</span><h2>Theme Studio</h2><p>Compare Royal Blue Prestige vs Noir &amp; Champagne Gold live.</p></div>
           <button onClick={() => setOpen(false)} aria-label="Close theme studio"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
         </header>
 
         <div className="themeStudioBody">
-          <div className="themeStudioIntro"><strong>{String(storeThemes.length).padStart(2, "0")} curated directions</strong><p>Each preset uses a complete semantic palette—not a simple accent-colour swap.</p></div>
+          <div className="themeStudioIntro"><strong>{String(storeThemes.length).padStart(2, "0")} curated directions</strong><p>Includes Tarun&apos;s Royal Blue Prestige and Black &amp; Champagne Gold presets.</p></div>
           <div className="themePresetGrid">
             {storeThemes.map((theme) => (
               <button className={`themePreset ${activeId === theme.id ? "active" : ""} ${detailId === theme.id ? "inspecting" : ""}`} onClick={() => setDetailId(theme.id)} key={theme.id}>
@@ -101,7 +112,7 @@ export function ThemeEngine() {
           </section>
         </div>
 
-        <footer className="themeStudioFoot"><button onClick={() => applyTheme(DEFAULT_THEME_ID)}>Reset to Royal Heritage</button><span>Saved in this browser</span></footer>
+        <footer className="themeStudioFoot"><button onClick={() => applyTheme(DEFAULT_THEME_ID)}>Reset to Royal Blue Prestige</button><span>Saved in this browser</span></footer>
       </aside>
     </>
   );

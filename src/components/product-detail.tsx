@@ -2,23 +2,56 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import type { Product } from "@/data/catalog";
-import { galleryAngles } from "@/data/catalog";
+import { useEffect, useMemo, useState } from "react";
+import type { Product, ProductReview } from "@/data/catalog";
+import { galleryAngles, getRelatedProducts, seedReviewsBySlug } from "@/data/catalog";
 import { ArrowIcon, ShieldIcon, TruckIcon } from "@/components/icons";
-import { useCatalogPricing } from "@/lib/catalog-pricing";
-import { discountPercent, inr } from "@/lib/money";
 import { DeliveryChecker } from "@/components/delivery-checker";
+import { ProductCard } from "@/components/product-card";
+import { ProductReviews } from "@/components/product-reviews";
+import { ShareYourStyle } from "@/components/share-your-style";
+import { SizeGuideModal } from "@/components/size-guide-modal";
+import { addToCart, openCartDrawer } from "@/lib/cart-store";
+import { discountPercent, inr } from "@/lib/money";
+import { fetchProductDetail } from "@/lib/storefront-api";
 
-export function ProductDetail({ product }: { product: Product }) {
-  const [activeImage, setActiveImage] = useState(0);
-  const [size, setSize] = useState(product.sizes[0]);
-  const [colour, setColour] = useState(product.colours[0].name);
+export function ProductDetail({
+  product: initialProduct,
+  initialReviews,
+  initialRelated,
+}: {
+  product: Product;
+  initialReviews?: ProductReview[];
+  initialRelated?: Product[];
+}) {
+  const [product, setProduct] = useState<Product>(initialProduct);
+  const [reviews, setReviews] = useState<ProductReview[]>(initialReviews ?? seedReviewsBySlug[initialProduct.slug] ?? []);
+  const [related, setRelated] = useState<Product[]>(initialRelated ?? getRelatedProducts(initialProduct.slug));
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [size, setSize] = useState(initialProduct.sizes[0] ?? "M");
+  const [colour, setColour] = useState(initialProduct.colours[0]?.name ?? "Midnight");
   const [quantity, setQuantity] = useState(1);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [pricedProduct] = useCatalogPricing([product]);
-  const angle = galleryAngles[activeImage];
-  const discount = discountPercent(pricedProduct.mrp, pricedProduct.price);
+
+  useEffect(() => {
+    let active = true;
+    void fetchProductDetail(initialProduct.slug).then((data) => {
+      if (!active || !data.product) return;
+      setProduct(data.product);
+      if (data.reviews.length) setReviews(data.reviews);
+      if (data.related.length) setRelated(data.related);
+    });
+    return () => { active = false; };
+  }, [initialProduct.slug]);
+
+  const gallery = product.gallery?.length ? product.gallery : Array(5).fill(product.image);
+  const hasVideo = Boolean(product.videoUrl);
+  const totalSlides = gallery.length + (hasVideo ? 1 : 0);
+  const isVideoSlide = hasVideo && activeSlide === gallery.length;
+  const angle = galleryAngles[activeSlide % galleryAngles.length];
+  const discount = discountPercent(product.mrp, product.price);
+  const hasDistinctGallery = new Set(gallery).size > 1;
 
   const checkoutHref = useMemo(
     () =>
@@ -26,66 +59,109 @@ export function ProductDetail({ product }: { product: Product }) {
     [colour, product.slug, quantity, size],
   );
 
-  function share(channel: "whatsapp" | "facebook") {
+  function handleAddToBag() {
+    addToCart(product, size, colour, quantity);
+    openCartDrawer();
+  }
+
+  async function share(channel: "whatsapp" | "facebook" | "copy" | "native") {
     const url = window.location.href;
-    const text = `Discover ${product.name} from Luca Brasi International`;
-    const shareUrl =
-      channel === "whatsapp"
-        ? `https://wa.me/?text=${encodeURIComponent(`${text} — ${url}`)}`
-        : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-    window.open(shareUrl, "_blank", "noopener,noreferrer,width=720,height=620");
+    const text = `Discover ${product.name} by Luca Brasi International — Now ${inr.format(product.price)} (${discount}% off MRP ${inr.format(product.mrp)})`;
+    if (channel === "whatsapp") {
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, "_blank", "noopener,noreferrer,width=720,height=620");
+      return;
+    }
+    if (channel === "facebook") {
+      window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank", "noopener,noreferrer,width=720,height=620");
+      return;
+    }
+    if (channel === "native" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${product.name} | Luca Brasi International`, text, url });
+        return;
+      } catch {
+        return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} — ${url}`);
+      setNotice("Branded product link copied to clipboard.");
+    } catch {
+      setNotice("Share this URL: " + url);
+    }
   }
 
   return (
     <section className="productDetailShell">
       <div className="productBreadcrumb">
-        <Link href="/">Shop</Link><span>/</span><span>{product.category}</span><span>/</span><strong>{product.name}</strong>
+        <Link href="/">Shop Now</Link><span>/</span><span>{product.category}</span><span>/</span><strong>{product.name}</strong>
       </div>
 
       <div className="productDetailGrid">
         <div className="gallery">
           <div className="galleryThumbs" aria-label="Product gallery">
-            {galleryAngles.map((item, index) => (
+            {gallery.slice(0, 5).map((imgUrl, index) => (
               <button
-                className={activeImage === index ? "active" : ""}
-                onClick={() => setActiveImage(index)}
-                aria-label={`Show ${item.label}`}
-                aria-pressed={activeImage === index}
-                key={item.label}
+                type="button"
+                className={activeSlide === index ? "active" : ""}
+                onClick={() => setActiveSlide(index)}
+                aria-label={`Show image ${index + 1}`}
+                aria-pressed={activeSlide === index}
+                key={`${imgUrl}-${index}`}
               >
-                <Image src={product.gallery[index]} alt="" fill sizes="96px" />
+                <Image src={imgUrl} alt="" fill sizes="96px" />
               </button>
             ))}
+            {hasVideo && (
+              <button
+                type="button"
+                className={isVideoSlide ? "active videoThumb" : "videoThumb"}
+                onClick={() => setActiveSlide(gallery.length)}
+                aria-label="Play product video"
+              >
+                ▶ Video
+              </button>
+            )}
           </div>
           <div className="galleryMain">
-            <Image
-              src={product.gallery[activeImage]}
-              alt={`${product.name} — ${angle.label}`}
-              fill
-              priority
-              sizes="(max-width: 900px) 100vw, 55vw"
-              style={{
-                objectPosition: angle.position,
-                transform: `scale(${angle.scale})`,
-              }}
-            />
-            <span className="galleryCounter">0{activeImage + 1} / 05</span>
-            <span className="galleryLabel">{angle.label}</span>
+            {isVideoSlide && product.videoUrl ? (
+              <video src={product.videoUrl} controls autoPlay muted playsInline className="galleryVideo" />
+            ) : (
+              <Image
+                src={gallery[activeSlide] ?? product.image}
+                alt={`${product.name} — ${angle.label}`}
+                fill
+                priority
+                sizes="(max-width: 900px) 100vw, 55vw"
+                style={
+                  hasDistinctGallery
+                    ? undefined
+                    : {
+                        objectPosition: angle.position,
+                        transform: `scale(${angle.scale})`,
+                      }
+                }
+              />
+            )}
+            <span className="galleryCounter">0{activeSlide + 1} / 0{totalSlides}</span>
+            <span className="galleryLabel">{isVideoSlide ? "Product video" : angle.label}</span>
           </div>
         </div>
 
         <div className="productPurchase">
-          <span className="eyebrow">{product.category} · {pricedProduct.badge}</span>
+          <span className="eyebrow">{product.category} · {product.badge}</span>
           <h1>{product.name}</h1>
-          <div className="detailRating">★ {product.rating} <span>({product.reviewCount} verified reviews)</span></div>
+          <a className="detailRating" href="#reviews">
+            ★ {product.rating} <span>({reviews.length} customer reviews)</span>
+          </a>
           <p className="detailDescription">{product.description}</p>
 
           <div className="detailPricing">
-            <strong>{inr.format(pricedProduct.price)}</strong>
-            <s>{inr.format(pricedProduct.mrp)}</s>
+            <strong>{inr.format(product.price)}</strong>
+            <s>{inr.format(product.mrp)}</s>
             <span>{discount}% off</span>
           </div>
-          <div className="detailOffer"><span>◆</span>{pricedProduct.offer} · You save {inr.format(pricedProduct.mrp - pricedProduct.price)}</div>
+          <div className="detailOffer"><span>◆</span>{product.offer} · You save {inr.format(product.mrp - product.price)}</div>
 
           <fieldset className="choiceGroup">
             <legend>Colour <strong>{colour}</strong></legend>
@@ -106,7 +182,12 @@ export function ProductDetail({ product }: { product: Product }) {
           </fieldset>
 
           <fieldset className="choiceGroup">
-            <legend>Size <button type="button" onClick={() => setNotice("Size guide: choose your usual formalwear size. Between sizes? Size up for comfort.")}>Size guide</button></legend>
+            <legend>
+              Size{" "}
+              <button type="button" onClick={() => setSizeGuideOpen(true)}>
+                Size chart &amp; fit guide
+              </button>
+            </legend>
             <div className="sizeChoices">
               {product.sizes.map((item) => (
                 <button
@@ -124,40 +205,80 @@ export function ProductDetail({ product }: { product: Product }) {
 
           {notice && <p className="inlineNotice" role="status">{notice}</p>}
 
-          <div className="purchaseActions">
+          <div className="purchaseActions purchaseActionsDual">
             <div className="quantityControl" aria-label="Quantity">
               <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Decrease quantity">−</button>
               <span>{quantity}</span>
-              <button type="button" onClick={() => setQuantity((value) => Math.min(5, value + 1))} aria-label="Increase quantity">+</button>
+              <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))} aria-label="Increase quantity">+</button>
             </div>
+            <button type="button" className="secondaryOutlineBtn addToBagBtn" onClick={handleAddToBag}>
+              Add to Bag
+            </button>
             <Link className="primaryButton purchaseButton" href={checkoutHref}>
-              Buy now <ArrowIcon />
+              Buy Now <ArrowIcon />
             </Link>
           </div>
 
           <div className="shareRow">
             <span>Share this piece</span>
-            <button onClick={() => share("whatsapp")} type="button">WhatsApp</button>
-            <button onClick={() => share("facebook")} type="button">Facebook</button>
+            <button onClick={() => { void share("whatsapp"); }} type="button">WhatsApp</button>
+            <button onClick={() => { void share("facebook"); }} type="button">Facebook</button>
+            <button onClick={() => { void share("copy"); }} type="button">Copy Link</button>
           </div>
 
           <div className="detailAssurances">
-            <div><TruckIcon /><span><strong>Pan-India delivery</strong>Tracked from dispatch to doorstep</span></div>
-            <div><ShieldIcon /><span><strong>Protected checkout</strong>Secure provider handoff</span></div>
+            <div><TruckIcon /><span><strong>Pan-India delivery</strong>Tracked from Yamuna Nagar</span></div>
+            <div><ShieldIcon /><span><strong>Advance online payment</strong>UPI QR, GPay &amp; Cards</span></div>
           </div>
 
           <DeliveryChecker compact />
 
-          <details open>
-            <summary>Material & construction</summary>
+          {product.specifications && product.specifications.length > 0 && (
+            <details open>
+              <summary>Specifications</summary>
+              <dl className="specList">
+                {product.specifications.map((spec) => (
+                  <div key={spec.label}>
+                    <dt>{spec.label}</dt>
+                    <dd>{spec.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          <details>
+            <summary>Material &amp; construction</summary>
             <p>{product.material}</p>
           </details>
           <details>
-            <summary>Care</summary>
+            <summary>Care instructions</summary>
             <p>{product.care}</p>
           </details>
         </div>
       </div>
+
+      <ShareYourStyle primaryProduct={product} companionProducts={related} />
+
+      <ProductReviews slug={product.slug} initialReviews={reviews} initialRating={product.rating} />
+
+      {related.length > 0 && (
+        <section className="relatedSection" aria-labelledby="related-heading">
+          <div className="sectionHeading">
+            <div>
+              <span className="eyebrow">Recommended for you</span>
+              <h2 id="related-heading">Related Luca Brasi Pieces</h2>
+            </div>
+            <Link className="textLink" href="/">Browse all categories →</Link>
+          </div>
+          <div className="productGrid">
+            {related.map((item) => (
+              <ProductCard product={item} key={item.id} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <SizeGuideModal open={sizeGuideOpen} category={product.category} onClose={() => setSizeGuideOpen(false)} />
     </section>
   );
 }

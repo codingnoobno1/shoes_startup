@@ -16,19 +16,58 @@ export type StoreTheme = {
   palette: ThemePaletteEntry[];
 };
 
-export const DEFAULT_THEME_ID = "royal-heritage";
-export const THEME_STORAGE_KEY = "lbi-store-theme-v1";
+// Tarun's approved default direction: Royal blue background, white text, subtle gold highlights
+export const DEFAULT_THEME_ID = "royal-blue-prestige";
+export const THEME_STORAGE_KEY = "lbi-store-theme-v2";
 export const THEME_EVENT = "lbi-store-theme-change";
 
 export const storeThemes: StoreTheme[] = [
   {
-    id: "royal-heritage",
+    id: "royal-blue-prestige",
     number: "01",
-    name: "Royal Heritage",
-    family: "Premium classic",
-    description: "Midnight blue and antique gold with an editorial, old-world luxury character.",
-    bestFor: "Luxury fashion, occasionwear, private-label launches",
-    personality: ["Regal", "Established", "Tailored"],
+    name: "Royal Blue Prestige",
+    family: "Signature dark royal",
+    description: "Deep royal blue surfaces, crisp white typography, and restrained antique gold highlights across the entire storefront.",
+    bestFor: "Luca Brasi flagship storefront (Tarun's royal blue, white & gold brief)",
+    personality: ["Royal", "Crisp", "Flagship"],
+    palette: [
+      { role: "primary", label: "Deep Royal Blue", hex: "#07162F", usage: "Navigation, hero, footer and primary surfaces" },
+      { role: "secondary", label: "Sovereign Blue", hex: "#102854", usage: "Elevated cards, forms and product stages" },
+      { role: "accent", label: "Subtle Gold", hex: "#C9A45D", usage: "Primary actions, pricing highlights and fine rules" },
+      { role: "accentSoft", label: "Champagne Gold", hex: "#E4CD90", usage: "Hover states, badges and luminous cues" },
+      { role: "background", label: "Royal Canvas", hex: "#0A1B3D", usage: "Full-page royal blue storefront canvas" },
+      { role: "surface", label: "Elevated Navy", hex: "#112852", usage: "Cards, checkout panels and modals" },
+      { role: "text", label: "Pure White", hex: "#FFFFFF", usage: "High-contrast headings and body copy" },
+      { role: "muted", label: "Ice Slate", hex: "#C2CFE4", usage: "Supporting labels and descriptions" },
+    ],
+  },
+  {
+    id: "noir-champagne",
+    number: "02",
+    name: "Noir & Champagne Gold",
+    family: "International couture",
+    description: "True obsidian black canvas with brushed champagne gold accents and gallery-crisp white typography.",
+    bestFor: "International luxury menswear brief (black & champagne gold identity)",
+    personality: ["Couture", "Noir", "Opulent"],
+    palette: [
+      { role: "primary", label: "Obsidian Black", hex: "#08090C", usage: "Navigation, hero and footer" },
+      { role: "secondary", label: "Charcoal Atelier", hex: "#171A21", usage: "Product stages and elevated panels" },
+      { role: "accent", label: "Champagne Gold", hex: "#D6B472", usage: "Buttons, monogram accents and borders" },
+      { role: "accentSoft", label: "Pale Champagne", hex: "#EAD4A3", usage: "Hover states and highlights" },
+      { role: "background", label: "Deep Noir", hex: "#0C0D11", usage: "Immersive black storefront canvas" },
+      { role: "surface", label: "Smoked Onyx", hex: "#151820", usage: "Product cards and forms" },
+      { role: "text", label: "Crisp Ivory White", hex: "#FAF8F3", usage: "Editorial headings and copy" },
+      { role: "muted", label: "Warm Pewter", hex: "#B9B4A9", usage: "Metadata and supporting copy" },
+    ],
+  },
+  {
+    id: "royal-heritage",
+    number: "03",
+    name: "Royal Heritage (Light)",
+    family: "Editorial classic",
+    description: "Midnight blue header paired with warm porcelain editorial pages and antique gold detail.",
+    bestFor: "Daylight editorial browsing and classic private-label lookbooks",
+    personality: ["Regal", "Editorial", "Tailored"],
     palette: [
       { role: "primary", label: "Midnight Navy", hex: "#07162F", usage: "Navigation, hero, footer, dominant brand field" },
       { role: "secondary", label: "Sovereign Blue", hex: "#112B54", usage: "Depth, gradients, product stages" },
@@ -42,10 +81,10 @@ export const storeThemes: StoreTheme[] = [
   },
   {
     id: "executive-ivory",
-    number: "02",
+    number: "04",
     name: "Executive Ivory",
     family: "Enterprise luxury",
-    description: "A confident corporate palette with ink blue, warm ivory, and refined copper accents.",
+    description: "Boardroom ink blue, warm ivory canvas, and refined copper accents.",
     bestFor: "Enterprise buyers, distributor presentations, premium B2B",
     personality: ["Assured", "Clear", "Commercial"],
     palette: [
@@ -61,9 +100,9 @@ export const storeThemes: StoreTheme[] = [
   },
   {
     id: "noir-atelier",
-    number: "03",
+    number: "05",
     name: "Noir Atelier",
-    family: "Fashion noir",
+    family: "Fashion monochrome",
     description: "Near-black tailoring, graphite layers, and platinum details for a cinematic fashion house mood.",
     bestFor: "Editorial drops, evening collections, monochrome campaigns",
     personality: ["Cinematic", "Restrained", "Exclusive"],
@@ -79,27 +118,8 @@ export const storeThemes: StoreTheme[] = [
     ],
   },
   {
-    id: "cyber-luxe",
-    number: "04",
-    name: "Cyber Luxe",
-    family: "Future premium",
-    description: "Obsidian foundations with electric cyan and ultraviolet—technology expressed through luxury restraint.",
-    bestFor: "Digital-first launches, younger audiences, innovation stories",
-    personality: ["Futuristic", "Electric", "Precise"],
-    palette: [
-      { role: "primary", label: "Obsidian", hex: "#070B17", usage: "Immersive core background" },
-      { role: "secondary", label: "Deep Circuit", hex: "#111C35", usage: "Technology layers and gradients" },
-      { role: "accent", label: "Electric Cyan", hex: "#31D7E8", usage: "Actions, focus and digital energy" },
-      { role: "accentSoft", label: "Ultraviolet", hex: "#9D7BFF", usage: "Secondary glow and expressive moments" },
-      { role: "background", label: "Cool Cloud", hex: "#EEF2F7", usage: "High-contrast content canvas" },
-      { role: "surface", label: "Digital White", hex: "#F9FBFF", usage: "Cards and structured content" },
-      { role: "text", label: "Data Ink", hex: "#0C1426", usage: "Sharp, technical typography" },
-      { role: "muted", label: "Signal Grey", hex: "#65738A", usage: "Supporting information" },
-    ],
-  },
-  {
     id: "emerald-estate",
-    number: "05",
+    number: "06",
     name: "Emerald Estate",
     family: "Heritage modern",
     description: "Deep racing green, parchment, and brass create a cultivated club-room sense of permanence.",
@@ -118,10 +138,10 @@ export const storeThemes: StoreTheme[] = [
   },
   {
     id: "burgundy-reserve",
-    number: "06",
+    number: "07",
     name: "Burgundy Reserve",
     family: "Warm premium",
-    description: "Oxblood, wine, and champagne tones built for a rich, expressive occasionwear presentation.",
+    description: "Oxblood, wine, and champagne tones built for expressive occasionwear.",
     bestFor: "Wedding edits, festive campaigns, premium gifting",
     personality: ["Expressive", "Warm", "Ceremonial"],
     palette: [
@@ -136,49 +156,11 @@ export const storeThemes: StoreTheme[] = [
     ],
   },
   {
-    id: "arctic-minimal",
-    number: "07",
-    name: "Arctic Minimal",
-    family: "Modern minimal",
-    description: "Airy white space, cool slate, and glacial blue for a clean international retail experience.",
-    bestFor: "Product-led catalogues, international buyers, modern basics",
-    personality: ["Minimal", "Global", "Product-first"],
-    palette: [
-      { role: "primary", label: "Deep Slate", hex: "#172332", usage: "Navigation and confident contrast" },
-      { role: "secondary", label: "Nordic Blue", hex: "#365A75", usage: "Cool depth and category fields" },
-      { role: "accent", label: "Glacial Blue", hex: "#79AFC6", usage: "Actions and quiet distinction" },
-      { role: "accentSoft", label: "Ice", hex: "#BBD9E4", usage: "Selected and hover states" },
-      { role: "background", label: "Snow", hex: "#F4F7F8", usage: "Spacious retail canvas" },
-      { role: "surface", label: "Pure White", hex: "#FFFFFF", usage: "Products, cards and forms" },
-      { role: "text", label: "Slate Ink", hex: "#172332", usage: "Crisp readable typography" },
-      { role: "muted", label: "Cool Grey", hex: "#6F7D87", usage: "Labels and supporting copy" },
-    ],
-  },
-  {
-    id: "terracotta-gallery",
-    number: "08",
-    name: "Terracotta Gallery",
-    family: "Art direction",
-    description: "Earthy terracotta, mineral ink, and gallery sand for an artistic, editorial fashion presentation.",
-    bestFor: "Creative campaigns, artisan stories, seasonal collections",
-    personality: ["Artful", "Tactile", "Contemporary"],
-    palette: [
-      { role: "primary", label: "Mineral Ink", hex: "#25201E", usage: "Navigation and graphic contrast" },
-      { role: "secondary", label: "Burnt Clay", hex: "#7E493B", usage: "Art-led depth and sections" },
-      { role: "accent", label: "Terracotta", hex: "#C47055", usage: "Buttons and expressive highlights" },
-      { role: "accentSoft", label: "Apricot Sand", hex: "#DDA98D", usage: "Hover states and soft detail" },
-      { role: "background", label: "Gallery Sand", hex: "#F1E9DE", usage: "Warm artistic canvas" },
-      { role: "surface", label: "Canvas", hex: "#FBF7F1", usage: "Product and content surfaces" },
-      { role: "text", label: "Mineral Black", hex: "#2A2320", usage: "Editorial typography" },
-      { role: "muted", label: "Clay Grey", hex: "#786C66", usage: "Captions and descriptions" },
-    ],
-  },
-  {
     id: "marketplace-mosaic",
-    number: "09",
+    number: "08",
     name: "Marketplace Mosaic",
     family: "High-density commerce",
-    description: "A discovery-first shopping portal with a large promotional story, colourful category cards, and compact deal tiles.",
+    description: "A discovery-first Amazon/Flipkart-style portal with promotional tiles, category cards, and compact deal rows.",
     bestFor: "Large catalogues, offer-led retail, rapid category discovery",
     personality: ["Energetic", "Familiar", "Conversion-led"],
     palette: [

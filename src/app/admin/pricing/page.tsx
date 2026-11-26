@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { PricingAdmin } from "@/components/pricing-admin";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Pricing administration" };
-
-export default function PricingAdminPage() {
-  return <PricingAdmin />;
+export default function PricingAdminRedirectPage() {
+  redirect("/admin");
 }

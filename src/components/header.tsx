@@ -5,27 +5,29 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BagIcon, CloseIcon, MenuIcon } from "@/components/icons";
+import { openCartDrawer, useCartCount } from "@/lib/cart-store";
 
 const links = [
-  { href: "/", label: "Shop" },
-  { href: "/about", label: "About us" },
-  { href: "/become-a-distributor", label: "Distribute" },
-  { href: "/work-with-us", label: "Work with us" },
-  { href: "/contact", label: "Contact" },
+  { href: "/", label: "Shop Now" },
+  { href: "/about", label: "About Us" },
+  { href: "/become-a-distributor", label: "Become a Distributor" },
+  { href: "/work-with-us", label: "Work With Us" },
+  { href: "/contact", label: "Contact Us" },
 ];
 
 export function Header() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const bagCount = useCartCount();
 
   if (pathname.startsWith("/admin")) return null;
 
   return (
     <>
       <div className="announcement">
-        <span>Complimentary delivery above ₹2,999</span>
+        <span>Complimentary Pan-India delivery above ₹2,999</span>
         <span className="announcementDot" />
-        <span>Private launch edit now live</span>
+        <Link href="/track-order" className="announcementLink">Track Your Order</Link>
       </div>
       <header className="siteHeader">
         <Link className="brand" href="/" aria-label="Luca Brasi International home">
@@ -51,11 +53,17 @@ export function Header() {
         </nav>
 
         <div className="headerActions">
-          <Link className="iconButton" href="/checkout" aria-label="View bag">
-            <BagIcon />
-            <span className="bagCount">0</span>
-          </Link>
           <button
+            type="button"
+            className="iconButton"
+            onClick={openCartDrawer}
+            aria-label={`Open shopping bag (${bagCount} items)`}
+          >
+            <BagIcon />
+            <span className="bagCount">{bagCount}</span>
+          </button>
+          <button
+            type="button"
             className="iconButton menuButton"
             onClick={() => setOpen((value) => !value)}
             aria-label="Toggle navigation"
@@ -74,8 +82,13 @@ export function Header() {
               <span>↗</span>
             </Link>
           ))}
-          <Link className="mobileAdminLink" href="/admin" onClick={() => setOpen(false)}>
-            Store administration
+          <Link href="/track-order" onClick={() => setOpen(false)}>
+            Track Order
+            <span>↗</span>
+          </Link>
+          <Link href="/checkout" onClick={() => setOpen(false)}>
+            Checkout ({bagCount})
+            <span>↗</span>
           </Link>
         </nav>
       )}

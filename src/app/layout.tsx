@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bodoni_Moda, Manrope } from "next/font/google";
+import { CartDrawer } from "@/components/cart-drawer";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ThemeEngine } from "@/components/theme-engine";
@@ -20,14 +21,14 @@ const sans = Manrope({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
-    default: "Luca Brasi International | Modern menswear",
+    default: "Luca Brasi International | Premium Men's Leather Shoes & Menswear",
     template: "%s | Luca Brasi International",
   },
   description:
-    "Premium men's leather shoes, tailoring and elevated essentials from Luca Brasi International.",
+    "Shop genuine men's leather shoes, cotton shirts, tailored blazers, vests and innerwear from Luca Brasi International. Pan-India delivery from Yamuna Nagar, Haryana.",
   openGraph: {
     title: "Luca Brasi International",
-    description: "Quiet confidence, beautifully made.",
+    description: "Quiet confidence, beautifully made. Shop genuine leather footwear and menswear.",
     type: "website",
     locale: "en_IN",
   },
@@ -46,7 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(location.pathname.indexOf('/admin')===0)return;var t=localStorage.getItem('lbi-store-theme-v1')||'royal-heritage';document.documentElement.dataset.theme=t}catch(e){}})();`,
+            __html: `(function(){try{if(location.pathname.indexOf('/admin')===0)return;var t=localStorage.getItem('lbi-store-theme-v2')||'royal-blue-prestige';document.documentElement.dataset.theme=t}catch(e){}})();`,
           }}
         />
       </head>
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Header />
         <main>{children}</main>
         <Footer />
+        <CartDrawer />
         <ThemeEngine />
       </body>
     </html>
