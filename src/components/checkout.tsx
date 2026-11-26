@@ -3,13 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldIcon } from "@/components/icons";
 import { getProduct, products } from "@/data/catalog";
 import { clearCart, useCartItems } from "@/lib/cart-store";
 import { inr } from "@/lib/money";
 import {
-  API_BASE_URL,
+  checkBackendHealth,
+  getApiOrigin,
+  IS_STRICT_BACKEND,
+  shouldUseBackend,
   validateDealerCoupon,
   type CouponValidationResponse,
 } from "@/lib/storefront-api";
@@ -92,6 +95,34 @@ export function Checkout() {
   const [message, setMessage] = useState("");
   const [confirmedOrderCode, setConfirmedOrderCode] = useState("");
   const [paying, setPaying] = useState(false);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
+
+  const lineItemsSignature = useMemo(
+    () => lineItems.map((i) => `${i.key}:${i.quantity}`).join("|"),
+    [lineItems],
+  );
+  const idempotencyKeyRef = useRef<string>("");
+  const lastSignatureRef = useRef<string>("");
+
+  function getCheckoutIdempotencyKey(): string {
+    if (!idempotencyKeyRef.current || lastSignatureRef.current !== lineItemsSignature) {
+      lastSignatureRef.current = lineItemsSignature;
+      idempotencyKeyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `lbi-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return idempotencyKeyRef.current;
+  }
+
+  useEffect(() => {
+    if (!IS_STRICT_BACKEND) return;
+    let active = true;
+    void checkBackendHealth().then((healthy) => {
+      if (active) setBackendUnavailable(!healthy);
+    });
+    return () => { active = false; };
+  }, []);
 
   const subtotal = lineItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const couponDiscount = appliedCoupon?.valid ? appliedCoupon.discountAmountRupees : 0;
@@ -112,17 +143,23 @@ export function Checkout() {
   }
 
   async function beginPayment(form: HTMLFormElement) {
+    if (backendUnavailable && IS_STRICT_BACKEND) {
+      setMessage("Checkout service is temporarily unavailable. Please refresh in a moment — no charge was made.");
+      return;
+    }
     setPaying(true);
     setMessage("");
     setConfirmedOrderCode("");
     const formData = new FormData(form);
 
     try {
-      if (API_BASE_URL) {
-        const res = await fetch(`${API_BASE_URL}/api/v1/orders`, {
+      if (shouldUseBackend()) {
+        const apiOrigin = getApiOrigin();
+        const res = await fetch(`${apiOrigin}/api/v1/orders`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            idempotencyKey: getCheckoutIdempotencyKey(),
             customerName: String(formData.get("name") ?? ""),
             customerEmail: String(formData.get("email") ?? ""),
             customerPhone: String(formData.get("phone") ?? ""),
@@ -155,6 +192,7 @@ export function Checkout() {
         if (!order.paymentConfigured || !order.keyId || !order.razorpayOrderId) {
           setConfirmedOrderCode(order.orderCode ?? "");
           setMessage(order.message ?? "Order logged in Spring Boot PostgreSQL database.");
+          idempotencyKeyRef.current = "";
           if (!buyNowSlug) clearCart();
           setPaying(false);
           return;
@@ -184,7 +222,7 @@ export function Checkout() {
           },
           theme: { color: "#07162f" },
           handler: async (response: RazorpaySuccess) => {
-            const verification = await fetch(`${API_BASE_URL}/api/v1/payments/verify`, {
+            const verification = await fetch(`${apiOrigin}/api/v1/payments/verify`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -196,7 +234,10 @@ export function Checkout() {
             const result = (await verification.json()) as { verified?: boolean; orderCode?: string; message?: string };
             setConfirmedOrderCode(result.orderCode ?? order.orderCode ?? "");
             setMessage(result.message ?? (verification.ok ? "Payment verified." : "Payment could not be verified."));
-            if (verification.ok && !buyNowSlug) clearCart();
+            if (verification.ok) {
+              idempotencyKeyRef.current = "";
+              if (!buyNowSlug) clearCart();
+            }
             setPaying(false);
           },
           modal: { ondismiss: () => setPaying(false) },
@@ -205,7 +246,11 @@ export function Checkout() {
         return;
       }
 
-      // Standalone Next.js fallback when NEXT_PUBLIC_API_BASE_URL is not configured
+      if (IS_STRICT_BACKEND) {
+        throw new Error("Order service is temporarily unavailable. Please try again shortly.");
+      }
+
+      // Local development fallback only when NEXT_PUBLIC_API_BASE_URL is not configured in dev mode
       const loaded = await loadRazorpayCheckout();
       const Razorpay = window.Razorpay;
       if (!loaded || !Razorpay) throw new Error("Secure checkout could not be loaded.");
@@ -301,6 +346,12 @@ export function Checkout() {
             </div>
           </section>
 
+          {backendUnavailable && IS_STRICT_BACKEND && (
+            <div className="checkoutNotice" role="alert">
+              <p>Live checkout service is temporarily unavailable. Checkout is paused to protect pricing and payment integrity. Please retry shortly.</p>
+            </div>
+          )}
+
           {message && (
             <div className="checkoutNotice" role="status">
               <p>{message}</p>
@@ -312,8 +363,8 @@ export function Checkout() {
             </div>
           )}
 
-          <button className="primaryButton checkoutButton" type="submit" disabled={paying}>
-            {paying ? "Opening secure payment..." : `Pay ${inr.format(grandTotal)} securely`}
+          <button className="primaryButton checkoutButton" type="submit" disabled={paying || (backendUnavailable && IS_STRICT_BACKEND)}>
+            {paying ? "Opening secure payment..." : backendUnavailable && IS_STRICT_BACKEND ? "Checkout temporarily unavailable" : `Pay ${inr.format(grandTotal)} securely`}
           </button>
         </form>
 

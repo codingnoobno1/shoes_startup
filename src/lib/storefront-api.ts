@@ -10,11 +10,45 @@ import {
   type ProductReview,
 } from "@/data/catalog";
 
+/**
+ * Public browser-facing API base URL.
+ * Empty string ("") is valid in production behind Caddy reverse proxy (same-origin /api/v1/*).
+ */
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
+
+/**
+ * Server-side internal API base URL inside Docker Compose (e.g. http://backend:8080).
+ * Never exposed to the browser bundle.
+ */
+const INTERNAL_API_BASE_URL = (process.env.INTERNAL_API_BASE_URL ?? API_BASE_URL).replace(/\/+$/, "");
+
+/**
+ * When true (production runtime or NEXT_PUBLIC_STRICT_BACKEND=true), the storefront will NEVER
+ * fabricate orders, reviews, enquiries, or fake coupon results when the Spring Boot backend is unreachable.
+ */
+export const IS_STRICT_BACKEND =
+  process.env.NEXT_PUBLIC_STRICT_BACKEND === "true" ||
+  (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_ALLOW_PREVIEW_FALLBACK !== "true");
+
 export const SPRING_ADMIN_URL =
   process.env.NEXT_PUBLIC_ADMIN_URL ??
-  (API_BASE_URL ? `${API_BASE_URL}/admin` : "http://localhost:8080/admin");
+  (API_BASE_URL ? `${API_BASE_URL}/admin` : IS_STRICT_BACKEND ? "/admin" : "http://localhost:8080/admin");
+
 export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "919999999999").replace(/\D/g, "");
+
+export function getApiOrigin(): string {
+  if (typeof window === "undefined") {
+    return INTERNAL_API_BASE_URL;
+  }
+  return API_BASE_URL;
+}
+
+export function shouldUseBackend(): boolean {
+  if (typeof window === "undefined") {
+    return Boolean(INTERNAL_API_BASE_URL);
+  }
+  return Boolean(API_BASE_URL) || IS_STRICT_BACKEND;
+}
 
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url) return "/products/oxford-shoes.jpg";
@@ -78,38 +112,72 @@ function mapProduct(raw: BackendProduct): Product {
   };
 }
 
-export async function fetchStorefrontProducts(): Promise<Product[]> {
-  if (!API_BASE_URL) return seedProducts;
+export async function checkBackendHealth(): Promise<boolean> {
+  if (!shouldUseBackend()) return false;
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/products`, { cache: "no-store" });
-    if (!res.ok) return seedProducts;
-    const data = (await res.json()) as BackendProduct[];
-    return Array.isArray(data) && data.length ? data.map(mapProduct) : seedProducts;
+    const res = await fetch(`${getApiOrigin()}/api/v1/health`, { cache: "no-store" });
+    return res.ok;
   } catch {
-    return seedProducts;
+    return false;
   }
 }
 
-export async function fetchStorefrontCategories(): Promise<CategoryDefinition[]> {
-  if (!API_BASE_URL) return categoryDefinitions;
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/categories?includeInactive=true`, { cache: "no-store" });
-    if (!res.ok) return categoryDefinitions;
-    const data = (await res.json()) as CategoryDefinition[];
-    return Array.isArray(data) && data.length ? data : categoryDefinitions;
-  } catch {
-    return categoryDefinitions;
+export async function fetchStorefrontCatalogState(): Promise<{
+  products: Product[];
+  categories: CategoryDefinition[];
+  live: boolean;
+  serviceUnavailable: boolean;
+}> {
+  if (!shouldUseBackend()) {
+    return { products: seedProducts, categories: categoryDefinitions, live: false, serviceUnavailable: false };
   }
+  const origin = getApiOrigin();
+  try {
+    const [prodRes, catRes] = await Promise.all([
+      fetch(`${origin}/api/v1/products`, { cache: "no-store" }),
+      fetch(`${origin}/api/v1/categories?includeInactive=true`, { cache: "no-store" }),
+    ]);
+    if (!prodRes.ok || !catRes.ok) {
+      if (IS_STRICT_BACKEND) {
+        return { products: [], categories: [], live: false, serviceUnavailable: true };
+      }
+      return { products: seedProducts, categories: categoryDefinitions, live: false, serviceUnavailable: false };
+    }
+    const prods = (await prodRes.json()) as BackendProduct[];
+    const cats = (await catRes.json()) as CategoryDefinition[];
+    return {
+      products: Array.isArray(prods) ? prods.map(mapProduct) : [],
+      categories: Array.isArray(cats) ? cats : [],
+      live: true,
+      serviceUnavailable: false,
+    };
+  } catch {
+    if (IS_STRICT_BACKEND) {
+      return { products: [], categories: [], live: false, serviceUnavailable: true };
+    }
+    return { products: seedProducts, categories: categoryDefinitions, live: false, serviceUnavailable: false };
+  }
+}
+
+export async function fetchStorefrontProducts(): Promise<Product[]> {
+  const state = await fetchStorefrontCatalogState();
+  return state.products;
+}
+
+export async function fetchStorefrontCategories(): Promise<CategoryDefinition[]> {
+  const state = await fetchStorefrontCatalogState();
+  return state.categories;
 }
 
 export async function fetchProductDetail(slug: string): Promise<{
   product: Product | null;
   reviews: ProductReview[];
   related: Product[];
+  serviceUnavailable?: boolean;
 }> {
-  if (API_BASE_URL) {
+  if (shouldUseBackend()) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/products/${encodeURIComponent(slug)}`, { cache: "no-store" });
+      const res = await fetch(`${getApiOrigin()}/api/v1/products/${encodeURIComponent(slug)}`, { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as {
           product: BackendProduct;
@@ -120,10 +188,19 @@ export async function fetchProductDetail(slug: string): Promise<{
           product: mapProduct(data.product),
           reviews: data.reviews ?? [],
           related: (data.relatedProducts ?? []).map(mapProduct),
+          serviceUnavailable: false,
         };
       }
+      if (res.status === 404) {
+        return { product: null, reviews: [], related: [], serviceUnavailable: false };
+      }
+      if (IS_STRICT_BACKEND && typeof window !== "undefined") {
+        return { product: null, reviews: [], related: [], serviceUnavailable: true };
+      }
     } catch {
-      // Fallback to local seed catalog
+      if (IS_STRICT_BACKEND && typeof window !== "undefined") {
+        return { product: null, reviews: [], related: [], serviceUnavailable: true };
+      }
     }
   }
   const fallback = getProduct(slug) ?? null;
@@ -131,6 +208,7 @@ export async function fetchProductDetail(slug: string): Promise<{
     product: fallback,
     reviews: seedReviewsBySlug[slug] ?? [],
     related: getRelatedProducts(slug),
+    serviceUnavailable: false,
   };
 }
 
@@ -151,9 +229,9 @@ export async function validateDealerCoupon(
   if (!clean) {
     return { valid: false, code: "", dealerName: "", discountPercent: 0, discountAmountRupees: 0, message: "Enter a dealer coupon code." };
   }
-  if (API_BASE_URL) {
+  if (shouldUseBackend()) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/coupons/validate`, {
+      const res = await fetch(`${getApiOrigin()}/api/v1/coupons/validate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: clean, subtotalRupees }),
@@ -161,8 +239,23 @@ export async function validateDealerCoupon(
       if (res.ok) {
         return (await res.json()) as CouponValidationResponse;
       }
+      return {
+        valid: false,
+        code: clean,
+        dealerName: "",
+        discountPercent: 0,
+        discountAmountRupees: 0,
+        message: "Dealer coupon could not be verified right now. Please try again shortly.",
+      };
     } catch {
-      // Fallback message below
+      return {
+        valid: false,
+        code: clean,
+        dealerName: "",
+        discountPercent: 0,
+        discountAmountRupees: 0,
+        message: "Coupon validation service is temporarily unavailable. Please try again in a moment.",
+      };
     }
   }
   return {
@@ -188,9 +281,9 @@ export type SubmitEnquiryPayload = {
 };
 
 export async function submitEnquiry(payload: SubmitEnquiryPayload): Promise<{ ok: boolean; message: string }> {
-  if (API_BASE_URL) {
+  if (shouldUseBackend()) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/enquiries`, {
+      const res = await fetch(`${getApiOrigin()}/api/v1/enquiries`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -201,12 +294,20 @@ export async function submitEnquiry(payload: SubmitEnquiryPayload): Promise<{ ok
       }
       return { ok: false, message: data.error ?? "Unable to submit enquiry. Please check all required fields." };
     } catch {
-      // Fall through to graceful offline acknowledgement
+      if (IS_STRICT_BACKEND) {
+        return {
+          ok: false,
+          message: "Enquiry service is temporarily unreachable. Please try again shortly or reach us on WhatsApp.",
+        };
+      }
     }
+  }
+  if (IS_STRICT_BACKEND) {
+    return { ok: false, message: "Storefront backend service is currently unavailable." };
   }
   return {
     ok: true,
-    message: "Enquiry captured for preview. Connect Spring Boot backend (NEXT_PUBLIC_API_BASE_URL) to persist enquiries to PostgreSQL and view them in the Spring Admin console.",
+    message: "Enquiry captured for local preview. Connect the Spring Boot backend to persist enquiries in PostgreSQL.",
   };
 }
 
@@ -214,9 +315,9 @@ export async function submitProductReview(
   slug: string,
   payload: { reviewerName: string; reviewerCity?: string; rating: number; title?: string; comment: string },
 ): Promise<{ ok: boolean; review?: ProductReview; message: string }> {
-  if (API_BASE_URL) {
+  if (shouldUseBackend()) {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/v1/products/${encodeURIComponent(slug)}/reviews`, {
+      const res = await fetch(`${getApiOrigin()}/api/v1/products/${encodeURIComponent(slug)}/reviews`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -227,8 +328,13 @@ export async function submitProductReview(
       }
       return { ok: false, message: data.error ?? "Unable to submit review." };
     } catch {
-      // Local preview fallback
+      if (IS_STRICT_BACKEND) {
+        return { ok: false, message: "Review service is temporarily unavailable. Please try again shortly." };
+      }
     }
+  }
+  if (IS_STRICT_BACKEND) {
+    return { ok: false, message: "Review service is currently unavailable." };
   }
   return {
     ok: true,
@@ -242,7 +348,7 @@ export async function submitProductReview(
       verifiedPurchase: false,
       createdAt: new Date().toISOString().slice(0, 10),
     },
-    message: "Review added in storefront preview. Connect the Spring Boot backend to save permanently.",
+    message: "Review added in local preview. Connect the Spring Boot backend to save permanently.",
   };
 }
 
@@ -265,7 +371,7 @@ export async function trackStoreOrder(
   orderCode: string,
   contact: string,
 ): Promise<{ ok: boolean; data?: OrderTrackingResult; error?: string }> {
-  if (!API_BASE_URL) {
+  if (!shouldUseBackend()) {
     return {
       ok: false,
       error: "Connect the Spring Boot backend (NEXT_PUBLIC_API_BASE_URL) for live PostgreSQL order tracking, or contact lucabrasiinternational@gmail.com with your order ID.",
@@ -273,7 +379,7 @@ export async function trackStoreOrder(
   }
   try {
     const qs = new URLSearchParams({ orderCode: orderCode.trim(), contact: contact.trim() });
-    const res = await fetch(`${API_BASE_URL}/api/v1/orders/track?${qs.toString()}`, { cache: "no-store" });
+    const res = await fetch(`${getApiOrigin()}/api/v1/orders/track?${qs.toString()}`, { cache: "no-store" });
     const json = (await res.json()) as OrderTrackingResult & { error?: string };
     if (!res.ok) return { ok: false, error: json.error ?? "Order not found." };
     return { ok: true, data: json };

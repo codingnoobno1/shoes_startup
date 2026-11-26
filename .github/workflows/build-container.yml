@@ -1,0 +1,106 @@
+name: Build & Publish Storefront Container
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: Public canonical storefront URL for build-time metadata
+        required: false
+        default: https://lucabrasiinternational.com
+      platform:
+        description: Target container platform (linux/amd64 for B2als_v2, linux/arm64 for B2pls_v2)
+        required: false
+        default: linux/amd64
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+concurrency:
+  group: storefront-container-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/lucabrasi-storefront
+
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      image_tag: ${{ steps.meta.outputs.sha_tag }}
+      image_digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute immutable SHA tag
+        id: meta
+        run: |
+          SHORT_SHA="${GITHUB_SHA::12}"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "lowercase_image=$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push immutable storefront image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: ${{ inputs.platform || 'linux/amd64' }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.lowercase_image }}:${{ steps.meta.outputs.sha_tag }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ inputs.site_url || vars.STOREFRONT_SITE_URL || 'https://lucabrasiinternational.com' }}
+            NEXT_PUBLIC_API_BASE_URL=${{ vars.STOREFRONT_PUBLIC_API_BASE_URL || '' }}
+            NEXT_PUBLIC_ADMIN_URL=${{ vars.STOREFRONT_ADMIN_URL || '/admin' }}
+            NEXT_PUBLIC_WHATSAPP_NUMBER=${{ vars.STOREFRONT_WHATSAPP_NUMBER || '919999999999' }}
+            NEXT_PUBLIC_STRICT_BACKEND=true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan container image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.lowercase_image }}:${{ steps.meta.outputs.sha_tag }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Generate frontend release manifest
+        run: |
+          cat <<EOF > storefront-release-manifest.json
+          {
+            "service": "lucabrasi-storefront",
+            "git_sha": "${GITHUB_SHA}",
+            "image": "${{ steps.meta.outputs.lowercase_image }}",
+            "tag": "${{ steps.meta.outputs.sha_tag }}",
+            "digest": "${{ steps.build.outputs.digest }}",
+            "platform": "${{ inputs.platform || 'linux/amd64' }}",
+            "built_at_utc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          EOF
+          cat storefront-release-manifest.json
+
+      - name: Upload release manifest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: storefront-release-manifest-${{ steps.meta.outputs.sha_tag }}
+          path: storefront-release-manifest.json
+          retention-days: 30

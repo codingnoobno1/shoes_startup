@@ -8,23 +8,25 @@ import { SearchIcon, ShieldIcon, TruckIcon } from "@/components/icons";
 import { ProductCard } from "@/components/product-card";
 import { DeliveryChecker } from "@/components/delivery-checker";
 import { discountPercent, inr } from "@/lib/money";
-import { fetchStorefrontCategories, fetchStorefrontProducts } from "@/lib/storefront-api";
+import { fetchStorefrontCatalogState } from "@/lib/storefront-api";
 
 type SortMode = "featured" | "price_asc" | "price_desc" | "discount_desc";
 
 export function Shop() {
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(seedProducts);
   const [allCategories, setAllCategories] = useState<CategoryDefinition[]>(categoryDefinitions);
+  const [serviceUnavailable, setServiceUnavailable] = useState(false);
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortMode>("featured");
 
   useEffect(() => {
     let active = true;
-    void Promise.all([fetchStorefrontProducts(), fetchStorefrontCategories()]).then(([prods, cats]) => {
+    void fetchStorefrontCatalogState().then((state) => {
       if (!active) return;
-      if (prods.length) setCatalogProducts(prods);
-      if (cats.length) setAllCategories(cats);
+      setServiceUnavailable(state.serviceUnavailable);
+      if (state.products.length) setCatalogProducts(state.products);
+      if (state.categories.length) setAllCategories(state.categories);
     });
     return () => { active = false; };
   }, []);
@@ -71,6 +73,11 @@ export function Shop() {
 
   return (
     <>
+      {serviceUnavailable && (
+        <div className="checkoutNotice" role="alert" style={{ margin: "12px auto", maxWidth: "1200px" }}>
+          <p>Live catalog pricing and inventory service is temporarily reconnecting. Checkout is paused until live pricing is restored.</p>
+        </div>
+      )}
       <section className="marketplaceHome" aria-label="Marketplace-style shopping home">
         <nav className="marketplaceNav" aria-label="Marketplace categories">
           <button type="button" onClick={() => selectDepartment("All")}><span>☰</span> All departments</button>

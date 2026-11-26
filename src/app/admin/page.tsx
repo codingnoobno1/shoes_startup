@@ -14,7 +14,7 @@ export default function AdminPage() {
         <span className="eyebrow">Spring Boot Native Operations Console</span>
         <h1>Store Administration Has Moved to Spring Boot</h1>
         <p>
-          Catalog products, on-VM image uploads, daily pricing &amp; promotional offers, 20 dealer coupons, PostgreSQL orders, and dealership enquiries are managed securely on the native Spring Boot Admin UI.
+          Catalog products, product photo &amp; video uploads (Azure Blob / VM media store), daily pricing &amp; promotional offers, 20 dealer coupons, PostgreSQL orders, and dealership enquiries are managed securely on the native Spring Boot Admin UI.
         </p>
       </div>
       <div className="adminHandoffCard">

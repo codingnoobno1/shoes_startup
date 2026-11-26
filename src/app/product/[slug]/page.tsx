@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetail } from "@/components/product-detail";
-import { getProduct, getRelatedProducts, products, seedReviewsBySlug } from "@/data/catalog";
+import { products } from "@/data/catalog";
 import { discountPercent, inr } from "@/lib/money";
+import { fetchProductDetail } from "@/lib/storefront-api";
 
 type ProductPageProps = { params: Promise<{ slug: string }> };
+
+export const dynamicParams = true;
+export const revalidate = 60;
 
 export function generateStaticParams() {
   return products.map((product) => ({ slug: product.slug }));
@@ -12,7 +16,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const { product } = await fetchProductDetail(slug);
   if (!product) return {};
   const off = discountPercent(product.mrp, product.price);
   const shareTitle = `${product.name} — ${inr.format(product.price)} (${off}% Off)`;
@@ -35,13 +39,13 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const { product, reviews, related } = await fetchProductDetail(slug);
   if (!product) notFound();
   return (
     <ProductDetail
       product={product}
-      initialReviews={seedReviewsBySlug[slug] ?? []}
-      initialRelated={getRelatedProducts(slug)}
+      initialReviews={reviews}
+      initialRelated={related}
     />
   );
 }

@@ -1,13 +1,13 @@
 import { ImageResponse } from "next/og";
-import { getProduct } from "@/data/catalog";
 import { discountPercent, inr } from "@/lib/money";
+import { fetchProductDetail } from "@/lib/storefront-api";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function OpenGraphImage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const { product } = await fetchProductDetail(slug);
   const name = product?.name ?? "Luca Brasi International";
   const category = product?.category ?? "Signature Menswear";
   const price = product ? inr.format(product.price) : "";
