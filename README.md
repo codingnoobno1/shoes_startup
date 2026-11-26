@@ -25,5 +25,6 @@ Open `http://localhost:3000`. For low-disk development, rely on the GitHub Actio
 
 - [Requirements](docs/REQUIREMENTS.md)
 - [Project architecture](docs/PROJECT_ARCHITECTURE.md)
+- [Next.js temporary improvements plan](docs/NEXTJS_TEMPORARY_IMPROVEMENTS.md)
 - [CI/CD plan](docs/CICD.md)
 - [Theme engine and palettes](docs/THEME_ENGINE.md)
