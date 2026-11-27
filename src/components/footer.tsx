@@ -121,9 +121,11 @@ export function Footer() {
             <div className="footerOwnerProfile">
               <div className="footerOwnerAvatar">
                 {showPhoto ? (
-                  <img
+                  <Image
                     src={resolveMediaUrl(config.ownerPhotoUrl)}
                     alt={config.ownerName || "Founder"}
+                    width={82}
+                    height={82}
                     onError={() => setPhotoFailed(true)}
                   />
                 ) : (

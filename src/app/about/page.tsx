@@ -92,7 +92,7 @@ export default async function AboutPage() {
           <article className="teamCard">
             {founderPhoto ? (
               <div className="teamAvatar teamAvatarPhoto">
-                <img src={founderPhoto} alt={founderName} />
+                <Image src={founderPhoto} alt={founderName} width={52} height={52} />
               </div>
             ) : (
               <div className="teamAvatar">{founderInitial}</div>
