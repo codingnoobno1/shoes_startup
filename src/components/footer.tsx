@@ -1,20 +1,87 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { WHATSAPP_NUMBER } from "@/lib/storefront-api";
+import {
+  DEFAULT_STORE_CONFIG,
+  fetchStoreConfig,
+  resolveMediaUrl,
+  type StoreConfig,
+} from "@/lib/storefront-api";
+
+function InstagramIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.6" cy="6.4" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h-2.5A4.5 4.5 0 0 0 8 7.5V10H5.5v4H8v7h4v-7h3l1-4h-4V7.5c0-.8.7-1.5 1.5-1.5H15V3z" />
+    </svg>
+  );
+}
+
+function LinkedInIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M8 10.5v6M8 7.5v.1M12 16.5v-3.5a2 2 0 0 1 4 0v3.5M12 10.5v6" />
+    </svg>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20.5 11.8a8.5 8.5 0 0 1-12.5 7.5L3.5 20.5l1.3-4.3A8.5 8.5 0 1 1 20.5 11.8z" />
+      <path d="M9.5 9.2c.2-.5.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.7c.1.2.1.5-.1.7l-.5.6c-.1.2-.2.4 0 .6a6.4 6.4 0 0 0 2.7 2.4c.2.1.4.1.6-.1l.6-.7c.2-.2.5-.2.7-.1l1.6.8c.3.1.4.3.4.6 0 .6-.4 1.3-1 1.6-.5.3-1.2.4-2.1.1a9.4 9.4 0 0 1-5.6-5.2c-.4-.9-.3-1.7.1-2.5z" />
+    </svg>
+  );
+}
 
 export function Footer() {
   const pathname = usePathname();
+  const [config, setConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchStoreConfig().then((live) => {
+      if (active) {
+        setConfig(live);
+        setPhotoFailed(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   if (pathname.startsWith("/admin")) return null;
+
+  const waDigits = (config.whatsappNumber || "").replace(/\D/g, "");
+  const waHref = waDigits
+    ? `https://wa.me/${waDigits}?text=${encodeURIComponent("Hello Luca Brasi International, I would like assistance.")}`
+    : "";
+  const ownerInitial = (config.ownerName || "T").trim().charAt(0).toUpperCase() || "T";
+  const showPhoto = Boolean(config.ownerPhotoUrl && config.ownerPhotoUrl.trim()) && !photoFailed;
+  const hasOwnerProfile = Boolean(config.ownerName?.trim() || config.ownerDescription?.trim() || showPhoto);
+  const hasSocials = Boolean(config.instagramUrl || config.facebookUrl || config.linkedinUrl || waHref);
 
   return (
     <footer className="siteFooter">
       <div className="footerTop">
         <div>
-          <Image className="footerLogo" src="/brand/luca-brasi-monogram.svg" alt="Luca Brasi International" width={72} height={72} />
-          <span className="eyebrow">Luca Brasi International</span>
+          <Image className="footerLogo" src="/brand/luca-brasi-monogram.svg" alt={config.brandName} width={72} height={72} />
+          <span className="eyebrow">{config.brandName}</span>
           <h2>Quiet confidence,<br />beautifully made.</h2>
           <p className="footerBlurb">
             Genuine leather footwear, tailored cotton shirts, blazers and modern menswear essentials dispatched across India from Yamuna Nagar, Haryana.
@@ -32,13 +99,11 @@ export function Footer() {
             <h3>Business</h3>
             <Link href="/become-a-distributor">Become a Distributor</Link>
             <Link href="/work-with-us">Work With Us</Link>
-            <a
-              href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello Luca Brasi International, I would like assistance.")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              WhatsApp Support ↗
-            </a>
+            {waHref && (
+              <a href={waHref} target="_blank" rel="noopener noreferrer">
+                WhatsApp Support ↗
+              </a>
+            )}
           </div>
           <div>
             <h3>Policies</h3>
@@ -49,12 +114,71 @@ export function Footer() {
           </div>
         </div>
       </div>
+
+      {(hasOwnerProfile || hasSocials) && (
+        <div className="footerOwnerBand">
+          {hasOwnerProfile && (
+            <div className="footerOwnerProfile">
+              <div className="footerOwnerAvatar">
+                {showPhoto ? (
+                  <img
+                    src={resolveMediaUrl(config.ownerPhotoUrl)}
+                    alt={config.ownerName || "Founder"}
+                    onError={() => setPhotoFailed(true)}
+                  />
+                ) : (
+                  <span>{ownerInitial}</span>
+                )}
+              </div>
+              <div className="footerOwnerMeta">
+                <span className="footerOwnerKicker">Meet the Founder</span>
+                <h3>{config.ownerName}</h3>
+                {config.ownerTitle && <small>{config.ownerTitle}</small>}
+                {config.ownerDescription && <p>{config.ownerDescription}</p>}
+              </div>
+            </div>
+          )}
+
+          {hasSocials && (
+            <div className="footerSocialWrap">
+              <span className="footerOwnerKicker">Connect With {config.brandName}</span>
+              <div className="footerSocialLinks">
+                {config.instagramUrl && (
+                  <a className="footerSocialBtn" href={config.instagramUrl} target="_blank" rel="noopener noreferrer">
+                    <InstagramIcon />
+                    <span>Instagram</span>
+                  </a>
+                )}
+                {config.facebookUrl && (
+                  <a className="footerSocialBtn" href={config.facebookUrl} target="_blank" rel="noopener noreferrer">
+                    <FacebookIcon />
+                    <span>Facebook</span>
+                  </a>
+                )}
+                {config.linkedinUrl && (
+                  <a className="footerSocialBtn" href={config.linkedinUrl} target="_blank" rel="noopener noreferrer">
+                    <LinkedInIcon />
+                    <span>LinkedIn</span>
+                  </a>
+                )}
+                {waHref && (
+                  <a className="footerSocialBtn footerSocialWa" href={waHref} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon />
+                    <span>WhatsApp</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="footerBottom">
-        <address>Luca Brasi International · 218, Lakshmi Garden, Yamuna Nagar, Haryana</address>
-        <a href="mailto:lucabrasiinternational@gmail.com">
-          lucabrasiinternational@gmail.com
+        <address>{config.brandName} · {config.address}</address>
+        <a href={`mailto:${config.email}`}>
+          {config.email}
         </a>
-        <span>© {new Date().getFullYear()} Luca Brasi International</span>
+        <span>© {new Date().getFullYear()} {config.brandName}</span>
       </div>
     </footer>
   );

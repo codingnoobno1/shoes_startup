@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { InquiryForm } from "@/components/inquiry-form";
-import { WHATSAPP_NUMBER } from "@/lib/storefront-api";
+import { fetchStoreConfig } from "@/lib/storefront-api";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Contact Luca Brasi International",
@@ -27,8 +29,12 @@ const faqs = [
   },
 ];
 
-export default function ContactPage() {
-  const waHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello Luca Brasi International, I have a question regarding your collection.")}`;
+export default async function ContactPage() {
+  const storeConfig = await fetchStoreConfig();
+  const waDigits = (storeConfig.whatsappNumber || "").replace(/\D/g, "");
+  const waHref = waDigits
+    ? `https://wa.me/${waDigits}?text=${encodeURIComponent("Hello Luca Brasi International, I have a question regarding your collection.")}`
+    : "";
 
   return (
     <>
@@ -39,25 +45,40 @@ export default function ContactPage() {
           <p>Questions about sizing, an active order, WhatsApp assistance, or business associations? Our team in Yamuna Nagar is ready to help.</p>
           <div className="contactCard">
             <span>Registered Office</span>
-            <address>Luca Brasi International<br />218, Lakshmi Garden<br />Yamuna Nagar, Haryana</address>
+            <address>{storeConfig.brandName}<br />{storeConfig.address}</address>
             <span>Official Email</span>
-            <a href="mailto:lucabrasiinternational@gmail.com">lucabrasiinternational@gmail.com</a>
+            <a href={`mailto:${storeConfig.email}`}>{storeConfig.email}</a>
             <span>Customer Care &amp; WhatsApp Support</span>
-            <p className="contactHours">Mon – Sat · 10:00 AM to 7:00 PM IST</p>
+            <p className="contactHours">{storeConfig.supportHours || "Mon – Sat · 10:00 AM to 7:00 PM IST"}</p>
             <div className="contactActionsRow">
-              <a className="primaryButton" href={waHref} target="_blank" rel="noopener noreferrer">
-                Chat on WhatsApp →
-              </a>
+              {waHref && (
+                <a className="primaryButton" href={waHref} target="_blank" rel="noopener noreferrer">
+                  Chat on WhatsApp →
+                </a>
+              )}
               <Link className="secondaryOutlineBtn" href="/track-order">
                 Track Order
               </Link>
             </div>
-            <span>Connect With Us</span>
-            <div className="socialLinksRow">
-              <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
-              <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">Facebook</a>
-              <a href="https://www.linkedin.com/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-            </div>
+            {(storeConfig.instagramUrl || storeConfig.facebookUrl || storeConfig.linkedinUrl || waHref) && (
+              <>
+                <span>Connect With Us</span>
+                <div className="socialLinksRow">
+                  {storeConfig.instagramUrl && (
+                    <a href={storeConfig.instagramUrl} target="_blank" rel="noopener noreferrer">Instagram</a>
+                  )}
+                  {storeConfig.facebookUrl && (
+                    <a href={storeConfig.facebookUrl} target="_blank" rel="noopener noreferrer">Facebook</a>
+                  )}
+                  {storeConfig.linkedinUrl && (
+                    <a href={storeConfig.linkedinUrl} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                  )}
+                  {waHref && (
+                    <a href={waHref} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
         <InquiryForm type="contact" />

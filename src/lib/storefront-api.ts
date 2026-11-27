@@ -36,6 +36,74 @@ export const SPRING_ADMIN_URL =
 
 export const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "919999999999").replace(/\D/g, "");
 
+export type StoreConfig = {
+  brandName: string;
+  address: string;
+  email: string;
+  whatsappNumber: string;
+  supportPhone: string;
+  supportHours: string;
+  activeThemeId: string;
+  freeDeliveryThreshold: number;
+  flatDeliveryFee: number;
+  defaultOfferTitle: string;
+  razorpayConfigured: boolean;
+  instagramUrl: string;
+  facebookUrl: string;
+  linkedinUrl: string;
+  ownerName: string;
+  ownerTitle: string;
+  ownerDescription: string;
+  ownerPhotoUrl: string;
+};
+
+export const DEFAULT_STORE_CONFIG: StoreConfig = {
+  brandName: "Luca Brasi International",
+  address: "218, Lakshmi Garden, Yamuna Nagar, Haryana",
+  email: "lucabrasiinternational@gmail.com",
+  whatsappNumber: WHATSAPP_NUMBER,
+  supportPhone: "+91 99999 99999",
+  supportHours: "Mon – Sat · 10:00 AM to 7:00 PM IST",
+  activeThemeId: "royal-blue-prestige",
+  freeDeliveryThreshold: 2999,
+  flatDeliveryFee: 149,
+  defaultOfferTitle: "Launch Offer",
+  razorpayConfigured: false,
+  instagramUrl: "https://www.instagram.com/lucabrasiinternational/",
+  facebookUrl: "https://www.facebook.com/lucabrasiinternational/",
+  linkedinUrl: "https://www.linkedin.com/company/luca-brasi-international/",
+  ownerName: "Tarun",
+  ownerTitle: "Founder & Managing Director, Luca Brasi International",
+  ownerDescription:
+    "Driven by a passion for timeless menswear and authentic full-grain leather craftsmanship, Tarun founded Luca Brasi International in Yamuna Nagar, Haryana with a clear vision: bring international-standard formal footwear, tailored shirts, blazers, and modern essentials across India through honest materials, trusted showroom partners, and personal accountability on every order.",
+  ownerPhotoUrl: "",
+};
+
+export async function fetchStoreConfig(): Promise<StoreConfig> {
+  if (!shouldUseBackend()) {
+    return DEFAULT_STORE_CONFIG;
+  }
+  try {
+    const res = await fetch(`${getApiOrigin()}/api/v1/store/config`, { cache: "no-store" });
+    if (!res.ok) return DEFAULT_STORE_CONFIG;
+    const raw = (await res.json()) as Partial<StoreConfig>;
+    return {
+      ...DEFAULT_STORE_CONFIG,
+      ...raw,
+      whatsappNumber: (raw.whatsappNumber ?? DEFAULT_STORE_CONFIG.whatsappNumber).replace(/\D/g, "") || WHATSAPP_NUMBER,
+      instagramUrl: raw.instagramUrl ?? "",
+      facebookUrl: raw.facebookUrl ?? "",
+      linkedinUrl: raw.linkedinUrl ?? "",
+      ownerName: raw.ownerName ?? DEFAULT_STORE_CONFIG.ownerName,
+      ownerTitle: raw.ownerTitle ?? DEFAULT_STORE_CONFIG.ownerTitle,
+      ownerDescription: raw.ownerDescription ?? DEFAULT_STORE_CONFIG.ownerDescription,
+      ownerPhotoUrl: raw.ownerPhotoUrl ?? "",
+    };
+  } catch {
+    return DEFAULT_STORE_CONFIG;
+  }
+}
+
 export function getApiOrigin(): string {
   if (typeof window === "undefined") {
     return INTERNAL_API_BASE_URL;

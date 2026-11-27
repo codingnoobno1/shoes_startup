@@ -3,19 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { categoryDefinitions, products } from "@/data/catalog";
 import { inr } from "@/lib/money";
+import { fetchStoreConfig, resolveMediaUrl } from "@/lib/storefront-api";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "The Luca Brasi Brand — About Us",
   description: "Our Philosophy, Meet the Luca Brasi Team, and The Luca Brasi Quality Commitment.",
 };
 
-const teamMembers = [
-  {
-    initials: "LB",
-    name: "Founder & Managing Director",
-    role: "Brand Vision & Leather Craftsmanship",
-    bio: "Leads Luca Brasi International's product vision, footwear sourcing standards, and nationwide retail & dealership expansion from Yamuna Nagar, Haryana.",
-  },
+const supportingTeamMembers = [
   {
     initials: "TD",
     name: "Head of Design & Tailoring",
@@ -48,7 +45,16 @@ const qualityPillars = [
   },
 ];
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const storeConfig = await fetchStoreConfig();
+  const founderName = storeConfig.ownerName?.trim() || "Tarun";
+  const founderRole = storeConfig.ownerTitle?.trim() || "Founder & Managing Director, Luca Brasi International";
+  const founderBio =
+    storeConfig.ownerDescription?.trim() ||
+    "Leads Luca Brasi International's product vision, footwear sourcing standards, and nationwide retail & dealership expansion from Yamuna Nagar, Haryana.";
+  const founderInitial = founderName.charAt(0).toUpperCase() || "T";
+  const founderPhoto = storeConfig.ownerPhotoUrl?.trim() ? resolveMediaUrl(storeConfig.ownerPhotoUrl) : "";
+
   return (
     <>
       <section className="editorialHero">
@@ -83,7 +89,19 @@ export default function AboutPage() {
           <p>Experienced leadership across leather development, tailoring, quality assurance, and Pan-India distribution.</p>
         </div>
         <div className="teamGrid">
-          {teamMembers.map((member) => (
+          <article className="teamCard">
+            {founderPhoto ? (
+              <div className="teamAvatar teamAvatarPhoto">
+                <img src={founderPhoto} alt={founderName} />
+              </div>
+            ) : (
+              <div className="teamAvatar">{founderInitial}</div>
+            )}
+            <span className="teamRole">{founderRole}</span>
+            <h3>{founderName}</h3>
+            <p>{founderBio}</p>
+          </article>
+          {supportingTeamMembers.map((member) => (
             <article className="teamCard" key={member.name}>
               <div className="teamAvatar">{member.initials}</div>
               <span className="teamRole">{member.role}</span>

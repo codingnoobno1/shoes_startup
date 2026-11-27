@@ -1687,7 +1687,133 @@ html[data-theme="noir-champagne"] .deliveryPolicyLink {
 .couponStatus { margin: -8px 0 12px; font-size: 12.5px; color: var(--gold-light); }
 .couponRemoveBtn { background: transparent; border: 0; color: #fca5a5; font-size: 12px; padding: 0 0 12px; cursor: pointer; text-decoration: underline; text-align: left; }
 
+/* Founder / Owner Profile & Social Media Bar in Footer */
+.footerOwnerBand {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.85fr);
+  gap: 28px;
+  align-items: center;
+  padding: 28px 26px;
+  margin-bottom: 28px;
+  border: 1px solid rgba(201, 164, 93, 0.28);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+}
+.footerOwnerProfile {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.footerOwnerAvatar {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: linear-gradient(135deg, rgba(201, 164, 93, 0.24), rgba(201, 164, 93, 0.06));
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+.footerOwnerAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.footerOwnerAvatar span {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--gold-light);
+}
+.footerOwnerKicker {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+.footerOwnerMeta h3 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--white);
+  line-height: 1.15;
+}
+.footerOwnerMeta small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--gold-light);
+  letter-spacing: 0.03em;
+}
+.footerOwnerMeta p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: #b7c0cf;
+  max-width: 560px;
+}
+.footerSocialWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 22px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+.footerSocialLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.footerSocialBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid rgba(201, 164, 93, 0.42);
+  border-radius: 999px;
+  color: var(--white);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: rgba(255, 255, 255, 0.04);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.footerSocialBtn:hover {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #081224;
+  transform: translateY(-1px);
+}
+.footerSocialWa {
+  border-color: rgba(74, 222, 128, 0.45);
+}
+.footerSocialWa:hover {
+  background: #25d366;
+  border-color: #25d366;
+  color: #062111;
+}
+.teamAvatarPhoto {
+  overflow: hidden;
+  padding: 0;
+}
+.teamAvatarPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 @media (max-width: 820px) {
   .reviewsGrid, .trackForm, .purchaseActionsDual { grid-template-columns: 1fr; }
   .footerLinksThree { grid-template-columns: 1fr 1fr; }
+  .footerOwnerBand { grid-template-columns: 1fr; padding: 20px 18px; }
+  .footerOwnerProfile { flex-direction: column; gap: 14px; }
+  .footerSocialWrap { padding-left: 0; padding-top: 16px; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 }
