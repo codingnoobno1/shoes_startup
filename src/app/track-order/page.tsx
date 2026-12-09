@@ -43,7 +43,7 @@ function TrackOrderContent() {
         </label>
         <label>
           Phone Number or Email
-          <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Mobile number or email" />
+          <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Mobile number or email" required />
         </label>
         <button type="submit" className="primaryButton" disabled={loading}>
           {loading ? "Checking status..." : "Track Order →"}
