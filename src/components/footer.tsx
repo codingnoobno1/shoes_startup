@@ -82,9 +82,9 @@ export function Footer() {
         <div>
           <Image className="footerLogo" src="/brand/luca-brasi-monogram.svg" alt={config.brandName} width={72} height={72} />
           <span className="eyebrow">{config.brandName}</span>
-          <h2>Quiet confidence,<br />beautifully made.</h2>
+          <h2>International Design.<br />Export Quality.</h2>
           <p className="footerBlurb">
-            Genuine leather footwear, tailored cotton shirts, blazers and modern menswear essentials dispatched across India from Yamuna Nagar, Haryana.
+            Footwear and apparel shaped by carefully selected materials, refined finishing, comfort and dependable quality.
           </p>
         </div>
         <div className="footerLinks footerLinksThree">
@@ -177,6 +177,7 @@ export function Footer() {
 
       <div className="footerBottom">
         <address>{config.brandName} · {config.address}</address>
+        {config.supportPhone && <a href={`tel:${config.supportPhone.replace(/\D/g, "")}`}>{config.supportPhone}</a>}
         <a href={`mailto:${config.email}`}>
           {config.email}
         </a>

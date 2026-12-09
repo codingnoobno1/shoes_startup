@@ -3,7 +3,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { categoryDefinitions, products } from "@/data/catalog";
 import { inr } from "@/lib/money";
-import { fetchStoreConfig, resolveMediaUrl } from "@/lib/storefront-api";
 
 export const dynamic = "force-dynamic";
 
@@ -12,56 +11,47 @@ export const metadata: Metadata = {
   description: "Our Philosophy, Meet the Luca Brasi Team, and The Luca Brasi Quality Commitment.",
 };
 
-const supportingTeamMembers = [
+const teamMembers = [
   {
-    initials: "TD",
-    name: "Head of Design & Tailoring",
-    role: "Apparel Silhouettes & Material Selection",
-    bio: "Oversees cotton sateen shirting, structured blazer cuts, and consistent sizing across every seasonal drop.",
+    initials: "TS",
+    name: "Tarun Sharma",
+    role: "Founder",
+    bio: "Tarun Sharma, Founder of Luca Brasi International, brings more than 15 years of experience in corporate affairs and public relations. His professional experience includes working with Reliance Industries as a Consultant – Corporate Affairs, bringing an established understanding of corporate relationships, institutional engagement and business environments to the brand. At Luca Brasi, he is focused on building a professionally positioned footwear and apparel brand grounded in credibility, thoughtful growth and long-term business relationships.",
   },
   {
-    initials: "OP",
-    name: "Operations & Dealer Network Lead",
-    role: "Quality Control & Pan-India Fulfillment",
-    bio: "Directs pre-dispatch inspections, Pan-India courier partnerships, and authorised dealer onboarding across India.",
+    initials: "DS",
+    name: "Deepak Sharma",
+    role: "Quality & Product Consultant",
+    bio: "Deepak Sharma, Quality & Product Consultant at Luca Brasi, brings over 20 years of experience in quality management and operational excellence across engineering organisations and multinational environments. His professional experience includes quality roles with Air Liquide, Petrofac and HCL. His expertise spans quality management systems, ISO standards, audits, supplier quality, process improvement and Six Sigma. At Luca Brasi, he guides product quality, supplier evaluation and the development of robust quality practices and standard operating procedures (SOPs).",
   },
 ];
 
 const qualityPillars = [
   {
     step: "01",
-    title: "Genuine Material Selection",
-    detail: "Full-grain leather hides, long-staple cotton sateen, and fine wool-blend shells chosen for breathability and long wear.",
+    title: "Carefully Selected Materials",
+    detail: "International design is paired with carefully selected materials, refined finishing and comfort across footwear and apparel.",
   },
   {
     step: "02",
-    title: "Disciplined Product Development",
-    detail: "Balanced lasts, structured collars, reinforced stitching, and cushioned footbeds engineered for real Indian working days.",
+    title: "Structured Product Evaluation",
+    detail: "Each product is shaped by structured evaluation and quality assurance so it can meet high quality expectations.",
   },
   {
     step: "03",
-    title: "Multi-Point Inspection Before Dispatch",
-    detail: "Every pair and garment passes colour, sizing, finishing, and protective packaging verification before leaving Yamuna Nagar.",
+    title: "Defined Operating Standards",
+    detail: "Clearly defined standard operating procedures guide development, supplier coordination, customer experience and B2B partnerships.",
   },
 ];
 
 export default async function AboutPage() {
-  const storeConfig = await fetchStoreConfig();
-  const founderName = storeConfig.ownerName?.trim() || "Tarun";
-  const founderRole = storeConfig.ownerTitle?.trim() || "Founder & Managing Director, Luca Brasi International";
-  const founderBio =
-    storeConfig.ownerDescription?.trim() ||
-    "Leads Luca Brasi International's product vision, footwear sourcing standards, and nationwide retail & dealership expansion from Yamuna Nagar, Haryana.";
-  const founderInitial = founderName.charAt(0).toUpperCase() || "T";
-  const founderPhoto = storeConfig.ownerPhotoUrl?.trim() ? resolveMediaUrl(storeConfig.ownerPhotoUrl) : "";
-
   return (
     <>
       <section className="editorialHero">
         <span className="eyebrow">The Luca Brasi Brand</span>
         <h1>Our Philosophy. Our People.<br /><em>Our Quality.</em></h1>
         <p>
-          Luca Brasi International is an international-standard men&apos;s fashion house built around genuine leather footwear, tailored cotton shirts, blazers, and refined everyday essentials.
+          International design, carefully selected materials and dependable quality across footwear and apparel.
         </p>
       </section>
 
@@ -71,12 +61,12 @@ export default async function AboutPage() {
         </div>
         <div className="storyCopy">
           <span className="eyebrow">01 · Our Philosophy</span>
-          <h2>Quiet authority,<br />crafted to endure.</h2>
+          <h2>Built on consistency,<br />integrity &amp; detail.</h2>
           <p>
-            Luca Brasi International began with a straightforward conviction: distinguished menswear should rely on clean proportion, authentic materials, and honest craftsmanship rather than loud branding.
+            At Luca Brasi, our philosophy is to bring together international design, carefully selected materials and dependable quality across footwear and apparel. We place particular emphasis on genuine leather footwear, refined finishing, comfort and products made to meet high quality expectations.
           </p>
           <p>
-            Headquartered at 218, Lakshmi Garden, Yamuna Nagar, Haryana, our vision is to bring international formalwear discipline—from full-grain Oxfords to crisp cotton sateen shirts and sharp blazers—directly to modern Indian men and trusted retail partners nationwide.
+            Our approach is guided by structured product evaluation, quality assurance and clearly defined standard operating procedures (SOPs). These practices inform every part of our business—from product development and supplier coordination to customer experience and B2B partnerships. We believe a strong brand is built through consistency, integrity and attention to detail.
           </p>
           <Link className="textLink" href="/">Explore the collection <span>→</span></Link>
         </div>
@@ -84,24 +74,12 @@ export default async function AboutPage() {
 
       <section className="brandSectionBand" id="team">
         <div className="brandSectionHead">
-          <span className="eyebrow">02 · Meet the Luca Brasi Team</span>
+          <span className="eyebrow">02 · The People Behind Luca Brasi</span>
           <h2>The people behind the house.</h2>
-          <p>Experienced leadership across leather development, tailoring, quality assurance, and Pan-India distribution.</p>
+          <p>Experienced leadership across corporate affairs, quality management, supplier evaluation and product development.</p>
         </div>
         <div className="teamGrid">
-          <article className="teamCard">
-            {founderPhoto ? (
-              <div className="teamAvatar teamAvatarPhoto">
-                <Image src={founderPhoto} alt={founderName} width={52} height={52} />
-              </div>
-            ) : (
-              <div className="teamAvatar">{founderInitial}</div>
-            )}
-            <span className="teamRole">{founderRole}</span>
-            <h3>{founderName}</h3>
-            <p>{founderBio}</p>
-          </article>
-          {supportingTeamMembers.map((member) => (
+          {teamMembers.map((member) => (
             <article className="teamCard" key={member.name}>
               <div className="teamAvatar">{member.initials}</div>
               <span className="teamRole">{member.role}</span>
@@ -114,9 +92,9 @@ export default async function AboutPage() {
 
       <section className="brandSectionBand" id="quality">
         <div className="brandSectionHead">
-          <span className="eyebrow">03 · The Luca Brasi Quality Commitment</span>
-          <h2>Materials, craft &amp; consistency.</h2>
-          <p>Every Luca Brasi product is developed to look sharp on day one and earn character season after season.</p>
+          <span className="eyebrow">03 · Our Quality Approach</span>
+          <h2>Standards that support every step.</h2>
+          <p>From product development to B2B partnerships, the same quality practices guide how Luca Brasi works.</p>
         </div>
         <div className="qualityGrid">
           {qualityPillars.map((pillar) => (

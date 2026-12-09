@@ -59,10 +59,10 @@ export type StoreConfig = {
 
 export const DEFAULT_STORE_CONFIG: StoreConfig = {
   brandName: "Luca Brasi International",
-  address: "218, Lakshmi Garden, Yamuna Nagar, Haryana",
+  address: "218, Luxmi Garden, Yamuna Nagar, Haryana – 135002, India",
   email: "lucabrasiinternational@gmail.com",
-  whatsappNumber: WHATSAPP_NUMBER,
-  supportPhone: "+91 99999 99999",
+  whatsappNumber: "918168109080",
+  supportPhone: "+91 81681 09080",
   supportHours: "Mon – Sat · 10:00 AM to 7:00 PM IST",
   activeThemeId: "royal-blue-prestige",
   freeDeliveryThreshold: 2999,
@@ -72,10 +72,10 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   instagramUrl: "https://www.instagram.com/lucabrasiinternational/",
   facebookUrl: "https://www.facebook.com/lucabrasiinternational/",
   linkedinUrl: "https://www.linkedin.com/company/luca-brasi-international/",
-  ownerName: "Tarun",
-  ownerTitle: "Founder & Managing Director, Luca Brasi International",
+  ownerName: "Tarun Sharma",
+  ownerTitle: "Founder",
   ownerDescription:
-    "Driven by a passion for timeless menswear and authentic full-grain leather craftsmanship, Tarun founded Luca Brasi International in Yamuna Nagar, Haryana with a clear vision: bring international-standard formal footwear, tailored shirts, blazers, and modern essentials across India through honest materials, trusted showroom partners, and personal accountability on every order.",
+    "Tarun Sharma brings more than 15 years of experience in corporate affairs and public relations, including work with Reliance Industries as a Consultant – Corporate Affairs. He is focused on building a professionally positioned footwear and apparel brand grounded in credibility, thoughtful growth and long-term business relationships.",
   ownerPhotoUrl: "",
 };
 
