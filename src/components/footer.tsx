@@ -72,7 +72,8 @@ export function Footer() {
     ? `https://wa.me/${waDigits}?text=${encodeURIComponent("Hello Luca Brasi International, I would like assistance.")}`
     : "";
   const ownerInitial = (config.ownerName || "T").trim().charAt(0).toUpperCase() || "T";
-  const showPhoto = Boolean(config.ownerPhotoUrl && config.ownerPhotoUrl.trim()) && !photoFailed;
+  const ownerPhoto = config.ownerPhotoUrl?.trim() || (config.ownerName?.trim() === "Tarun Sharma" ? "/team/tarun-sharma.png" : "");
+  const showPhoto = Boolean(ownerPhoto) && !photoFailed;
   const hasOwnerProfile = Boolean(config.ownerName?.trim() || config.ownerDescription?.trim() || showPhoto);
   const hasSocials = Boolean(config.instagramUrl || config.facebookUrl || config.linkedinUrl || waHref);
 
@@ -122,7 +123,7 @@ export function Footer() {
               <div className="footerOwnerAvatar">
                 {showPhoto ? (
                   <Image
-                    src={resolveMediaUrl(config.ownerPhotoUrl)}
+                    src={resolveMediaUrl(ownerPhoto)}
                     alt={config.ownerName || "Founder"}
                     width={82}
                     height={82}

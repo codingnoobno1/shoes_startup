@@ -13,13 +13,13 @@ export const metadata: Metadata = {
 
 const teamMembers = [
   {
-    initials: "TS",
+    photo: "/team/tarun-sharma.png",
     name: "Tarun Sharma",
     role: "Founder",
     bio: "Tarun Sharma, Founder of Luca Brasi International, brings more than 15 years of experience in corporate affairs and public relations. His professional experience includes working with Reliance Industries as a Consultant – Corporate Affairs, bringing an established understanding of corporate relationships, institutional engagement and business environments to the brand. At Luca Brasi, he is focused on building a professionally positioned footwear and apparel brand grounded in credibility, thoughtful growth and long-term business relationships.",
   },
   {
-    initials: "DS",
+    photo: "/team/deepak-sharma.png",
     name: "Deepak Sharma",
     role: "Quality & Product Consultant",
     bio: "Deepak Sharma, Quality & Product Consultant at Luca Brasi, brings over 20 years of experience in quality management and operational excellence across engineering organisations and multinational environments. His professional experience includes quality roles with Air Liquide, Petrofac and HCL. His expertise spans quality management systems, ISO standards, audits, supplier quality, process improvement and Six Sigma. At Luca Brasi, he guides product quality, supplier evaluation and the development of robust quality practices and standard operating procedures (SOPs).",
@@ -81,7 +81,9 @@ export default async function AboutPage() {
         <div className="teamGrid">
           {teamMembers.map((member) => (
             <article className="teamCard" key={member.name}>
-              <div className="teamAvatar">{member.initials}</div>
+              <div className="teamPortrait">
+                <Image src={member.photo} alt={`Portrait of ${member.name}`} width={160} height={200} />
+              </div>
               <span className="teamRole">{member.role}</span>
               <h3>{member.name}</h3>
               <p>{member.bio}</p>
