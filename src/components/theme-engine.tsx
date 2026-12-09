@@ -11,7 +11,7 @@ import {
 } from "@/data/themes";
 
 const validThemeIds = new Set(storeThemes.map((theme) => theme.id));
-const STUDIO_ENABLED_BY_ENV = process.env.NEXT_PUBLIC_ENABLE_THEME_STUDIO !== "false";
+const STUDIO_ENABLED_BY_ENV = process.env.NEXT_PUBLIC_ENABLE_THEME_STUDIO === "true" || process.env.NODE_ENV === "development";
 
 function themeSnapshot() {
   if (typeof window === "undefined") return DEFAULT_THEME_ID;
@@ -46,16 +46,17 @@ export function ThemeEngine() {
   const activeTheme = getStoreTheme(activeId);
   const detailTheme = getStoreTheme(detailId);
   const isAdmin = pathname.startsWith("/admin");
+  const isCheckout = pathname === "/checkout";
 
   useEffect(() => {
     if (isAdmin) {
       delete document.documentElement.dataset.theme;
       return;
     }
-    document.documentElement.dataset.theme = activeId;
-  }, [activeId, isAdmin]);
+    document.documentElement.dataset.theme = isCheckout ? DEFAULT_THEME_ID : activeId;
+  }, [activeId, isAdmin, isCheckout]);
 
-  if (isAdmin || (!STUDIO_ENABLED_BY_ENV && !queryPreview)) return null;
+  if (isAdmin || isCheckout || (!STUDIO_ENABLED_BY_ENV && !queryPreview)) return null;
 
   function applyTheme(id: string) {
     window.localStorage.setItem(THEME_STORAGE_KEY, id);

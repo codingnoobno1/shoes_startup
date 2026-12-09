@@ -1,420 +1,630 @@
 "use client";
-
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShieldIcon } from "@/components/icons";
-import { getProduct, products } from "@/data/catalog";
+import type { Product } from "@/data/catalog";
 import { clearCart, useCartItems } from "@/lib/cart-store";
 import { inr } from "@/lib/money";
 import {
-  checkBackendHealth,
+  fetchStorefrontCatalogState,
   getApiOrigin,
-  IS_STRICT_BACKEND,
-  shouldUseBackend,
   validateDealerCoupon,
   type CouponValidationResponse,
 } from "@/lib/storefront-api";
+import styles from "./checkout.module.css";
 
-type PaymentMethod = "upi" | "gpay" | "card";
-type RazorpaySuccess = {
-  razorpay_order_id: string;
+type ProviderResult = {
   razorpay_payment_id: string;
   razorpay_signature: string;
 };
-type RazorpayCheckout = new (options: Record<string, unknown>) => { open: () => void };
-
+type RazorpayCheckout = new (options: Record<string, unknown>) => {
+  open: () => void;
+  on?: (event: string, handler: () => void) => void;
+};
 declare global {
-  interface Window { Razorpay?: RazorpayCheckout }
+  interface Window {
+    Razorpay?: RazorpayCheckout;
+  }
 }
-
-function loadRazorpayCheckout() {
-  return new Promise<boolean>((resolve) => {
-    if (window.Razorpay) return resolve(true);
-    const source = "https://checkout.razorpay.com/v1/checkout.js";
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${source}"]`);
-    if (existing) {
-      existing.addEventListener("load", () => resolve(true), { once: true });
-      existing.addEventListener("error", () => resolve(false), { once: true });
-      return;
-    }
+let sdkPromise: Promise<boolean> | null = null;
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve(true);
+  if (sdkPromise) return sdkPromise;
+  sdkPromise = new Promise<boolean>((resolve) => {
     const script = document.createElement("script");
-    script.src = source;
+    const finish = (ok: boolean) => {
+      clearTimeout(timer);
+      if (!ok) {
+        sdkPromise = null;
+        script.remove();
+      }
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 15000);
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
+    script.onload = () => finish(Boolean(window.Razorpay));
+    script.onerror = () => finish(false);
+    document.head.append(script);
   });
+  return sdkPromise;
 }
 
 export function Checkout() {
-  const searchParams = useSearchParams();
-  const cartItems = useCartItems();
-
-  const buyNowSlug = searchParams.get("product");
-  const lineItems = useMemo(() => {
-    if (buyNowSlug) {
-      const requested = getProduct(buyNowSlug) ?? products[0];
-      const qty = Math.max(1, Number(searchParams.get("qty")) || 1);
-      const size = searchParams.get("size") ?? requested.sizes[0];
-      const colour = searchParams.get("colour") ?? requested.colours[0].name;
+  const params = useSearchParams();
+  const cart = useCartItems();
+  const buyNow = params.get("product");
+  const [catalog, setCatalog] = useState<Product[] | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [policy, setPolicy] = useState({
+    freeDeliveryThreshold: 2999,
+    flatDeliveryFee: 149,
+  });
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<CouponValidationResponse | null>(null);
+  const [couponSubtotal, setCouponSubtotal] = useState<number | null>(null);
+  const [couponNotice, setCouponNotice] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [orderCode, setOrderCode] = useState("");
+  const [paid, setPaid] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const attempt = useRef({ signature: "", key: "" });
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [state, response] = await Promise.all([
+          fetchStorefrontCatalogState(),
+          fetch(`${getApiOrigin()}/api/v1/store/config`, { cache: "no-store" }),
+        ]);
+        if (state.serviceUnavailable || !response.ok)
+          throw new Error("Checkout unavailable");
+        const settings = (await response.json()) as typeof policy;
+        if (
+          ![settings.freeDeliveryThreshold, settings.flatDeliveryFee].every(
+            (value) => Number.isInteger(value) && value >= 0,
+          )
+        )
+          throw new Error("Delivery unavailable");
+        if (active) {
+          setCatalog(state.products);
+          setPolicy(settings);
+        }
+      } catch {
+        if (active) {
+          setUnavailable(true);
+          setCatalog([]);
+        }
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+  const items = useMemo(() => {
+    if (!catalog) return [];
+    if (buyNow) {
+      const product = catalog.find((item) => item.slug === buyNow);
+      if (!product) return [];
       return [
         {
-          key: `${requested.slug}::${size}::${colour}`,
-          slug: requested.slug,
-          name: requested.name,
-          image: requested.image,
-          size,
-          colour,
-          quantity: qty,
-          unitPrice: requested.price,
+          key: product.slug,
+          slug: product.slug,
+          name: product.name,
+          image: product.image,
+          size: params.get("size") ?? product.sizes[0],
+          colour: params.get("colour") ?? product.colours[0].name,
+          quantity: Math.min(
+            20,
+            Math.max(1, Math.floor(Number(params.get("qty")) || 1)),
+          ),
+          unitPrice: product.price,
         },
       ];
     }
-    if (cartItems.length > 0) return cartItems;
-    const fallback = products[0];
-    return [
-      {
-        key: `${fallback.slug}::default`,
-        slug: fallback.slug,
-        name: fallback.name,
-        image: fallback.image,
-        size: fallback.sizes[0],
-        colour: fallback.colours[0].name,
-        quantity: 1,
-        unitPrice: fallback.price,
-      },
-    ];
-  }, [buyNowSlug, cartItems, searchParams]);
-
-  const [payment, setPayment] = useState<PaymentMethod>("upi");
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidationResponse | null>(null);
-  const [couponNotice, setCouponNotice] = useState("");
-  const [message, setMessage] = useState("");
-  const [confirmedOrderCode, setConfirmedOrderCode] = useState("");
-  const [paying, setPaying] = useState(false);
-  const [backendUnavailable, setBackendUnavailable] = useState(false);
-
-  const lineItemsSignature = useMemo(
-    () => lineItems.map((i) => `${i.key}:${i.quantity}`).join("|"),
-    [lineItems],
-  );
-  const idempotencyKeyRef = useRef<string>("");
-  const lastSignatureRef = useRef<string>("");
-
-  function getCheckoutIdempotencyKey(): string {
-    if (!idempotencyKeyRef.current || lastSignatureRef.current !== lineItemsSignature) {
-      lastSignatureRef.current = lineItemsSignature;
-      idempotencyKeyRef.current =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `lbi-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    }
-    return idempotencyKeyRef.current;
-  }
-
-  useEffect(() => {
-    if (!IS_STRICT_BACKEND) return;
-    let active = true;
-    void checkBackendHealth().then((healthy) => {
-      if (active) setBackendUnavailable(!healthy);
+    return cart.map((item) => {
+      const product = catalog.find((product) => product.slug === item.slug);
+      return {
+        ...item,
+        name: product?.name ?? item.name,
+        unitPrice: product?.price ?? item.unitPrice,
+        image: product?.image ?? item.image,
+      };
     });
-    return () => { active = false; };
-  }, []);
-
-  const subtotal = lineItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const couponDiscount = appliedCoupon?.valid ? appliedCoupon.discountAmountRupees : 0;
-  const netSubtotal = Math.max(0, subtotal - couponDiscount);
-  const delivery = netSubtotal >= 2999 ? 0 : 149;
-  const grandTotal = netSubtotal + delivery;
-
+  }, [buyNow, cart, catalog, params]);
+  const invalid = items.some((item) => {
+    const product = catalog?.find((product) => product.slug === item.slug);
+    return (
+      !product ||
+      !product.sizes.includes(item.size) ||
+      !product.colours.some((c) => c.name === item.colour) ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1 ||
+      item.quantity > 20
+    );
+  });
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0,
+  );
+  const appliedCoupon =
+    coupon?.valid && couponSubtotal === subtotal ? coupon : null;
+  const discount = appliedCoupon ? appliedCoupon.discountAmountRupees : 0;
+  const delivery =
+    subtotal - discount >= policy.freeDeliveryThreshold
+      ? 0
+      : policy.flatDeliveryFee;
+  const total = subtotal - discount + delivery;
   async function applyCoupon() {
-    setCouponNotice("Checking dealer coupon...");
-    const result = await validateDealerCoupon(couponInput, subtotal);
-    if (result.valid) {
-      setAppliedCoupon(result);
+    setCouponBusy(true);
+    try {
+      const result = await validateDealerCoupon(couponInput, subtotal);
+      setCoupon(result.valid ? result : null);
+      setCouponSubtotal(subtotal);
       setCouponNotice(result.message);
-    } else {
-      setAppliedCoupon(null);
-      setCouponNotice(result.message);
+    } catch {
+      setCouponNotice("We could not check this code. Please try again.");
+    } finally {
+      setCouponBusy(false);
     }
   }
-
-  async function beginPayment(form: HTMLFormElement) {
-    if (backendUnavailable && IS_STRICT_BACKEND) {
-      setMessage("Checkout service is temporarily unavailable. Please refresh in a moment — no charge was made.");
-      return;
-    }
+  async function pay(form: HTMLFormElement) {
+    if (paying || invalid || unavailable || !items.length) return;
     setPaying(true);
     setMessage("");
-    setConfirmedOrderCode("");
-    const formData = new FormData(form);
-
+    setOrderCode("");
+    const contact = new FormData(form);
+    const payload = {
+      customerName: String(contact.get("name")),
+      customerEmail: String(contact.get("email")),
+      customerPhone: String(contact.get("phone")),
+      shippingAddress: String(contact.get("address")),
+      city: String(contact.get("city")),
+      state: String(contact.get("state")),
+      pincode: String(contact.get("pincode")),
+      paymentMethod: "ONLINE",
+      couponCode: appliedCoupon?.code ?? null,
+      items: items.map((item) => ({
+        productSlug: item.slug,
+        size: item.size,
+        colour: item.colour,
+        quantity: item.quantity,
+      })),
+    };
+    // Retry the same request with the same key; changed contact, cart or coupon starts a new attempt.
+    const signature = JSON.stringify(payload);
+    if (attempt.current.signature !== signature)
+      attempt.current = { signature, key: crypto.randomUUID() };
     try {
-      if (shouldUseBackend()) {
-        const apiOrigin = getApiOrigin();
-        const res = await fetch(`${apiOrigin}/api/v1/orders`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            idempotencyKey: getCheckoutIdempotencyKey(),
-            customerName: String(formData.get("name") ?? ""),
-            customerEmail: String(formData.get("email") ?? ""),
-            customerPhone: String(formData.get("phone") ?? ""),
-            shippingAddress: String(formData.get("address") ?? ""),
-            city: String(formData.get("city") ?? ""),
-            state: String(formData.get("state") ?? ""),
-            pincode: String(formData.get("pincode") ?? ""),
-            paymentMethod: payment.toUpperCase(),
-            couponCode: appliedCoupon?.valid ? appliedCoupon.code : null,
-            items: lineItems.map((item) => ({
-              productSlug: item.slug,
-              size: item.size,
-              colour: item.colour,
-              quantity: item.quantity,
-            })),
-          }),
-        });
-        const order = (await res.json()) as {
-          error?: string;
-          orderCode?: string;
-          paymentConfigured?: boolean;
-          keyId?: string;
-          razorpayOrderId?: string;
-          amountPaise?: number;
-          currency?: string;
-          message?: string;
-        };
-        if (!res.ok) throw new Error(order.error ?? "Unable to create order.");
-
-        if (!order.paymentConfigured || !order.keyId || !order.razorpayOrderId) {
-          setConfirmedOrderCode(order.orderCode ?? "");
-          setMessage(order.message ?? "Order logged in Spring Boot PostgreSQL database.");
-          idempotencyKeyRef.current = "";
-          if (!buyNowSlug) clearCart();
-          setPaying(false);
-          return;
-        }
-
-        const loaded = await loadRazorpayCheckout();
-        const Razorpay = window.Razorpay;
-        if (!loaded || !Razorpay) throw new Error("Secure payment gateway could not be loaded.");
-
-        const checkout = new Razorpay({
-          key: order.keyId,
-          amount: order.amountPaise,
-          currency: order.currency ?? "INR",
-          name: "Luca Brasi International",
-          description: `Order ${order.orderCode}`,
-          order_id: order.razorpayOrderId,
-          prefill: {
-            name: String(formData.get("name") ?? ""),
-            email: String(formData.get("email") ?? ""),
-            contact: String(formData.get("phone") ?? ""),
-          },
-          config: {
-            display: {
-              preferences: { show_default_blocks: true },
-              sequence: payment === "card" ? ["block.card", "block.upi"] : ["block.upi", "block.card"],
-            },
-          },
-          theme: { color: "#07162f" },
-          handler: async (response: RazorpaySuccess) => {
-            const verification = await fetch(`${apiOrigin}/api/v1/payments/verify`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              }),
-            });
-            const result = (await verification.json()) as { verified?: boolean; orderCode?: string; message?: string };
-            setConfirmedOrderCode(result.orderCode ?? order.orderCode ?? "");
-            setMessage(result.message ?? (verification.ok ? "Payment verified." : "Payment could not be verified."));
-            if (verification.ok) {
-              idempotencyKeyRef.current = "";
-              if (!buyNowSlug) clearCart();
-            }
-            setPaying(false);
-          },
-          modal: { ondismiss: () => setPaying(false) },
-        });
-        checkout.open();
-        return;
-      }
-
-      if (IS_STRICT_BACKEND) {
-        throw new Error("Order service is temporarily unavailable. Please try again shortly.");
-      }
-
-      // Local development fallback only when NEXT_PUBLIC_API_BASE_URL is not configured in dev mode
-      const loaded = await loadRazorpayCheckout();
-      const Razorpay = window.Razorpay;
-      if (!loaded || !Razorpay) throw new Error("Secure checkout could not be loaded.");
-      const first = lineItems[0];
-      const orderResponse = await fetch("/api/payments/create-order", {
+      const response = await fetch(`${getApiOrigin()}/api/v1/orders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productSlug: first.slug, quantity: first.quantity, size: first.size, colour: first.colour }),
+        body: JSON.stringify({
+          ...payload,
+          idempotencyKey: attempt.current.key,
+        }),
       });
-      const order = (await orderResponse.json()) as {
+      const order = (await response.json()) as {
         error?: string;
+        orderCode?: string;
+        paymentConfigured?: boolean;
+        paymentStatus?: string;
         keyId?: string;
-        orderId?: string;
-        amount?: number;
+        razorpayOrderId?: string;
+        amountPaise?: number;
         currency?: string;
-        checkoutToken?: string;
       };
-      if (!orderResponse.ok || !order.keyId || !order.orderId || !order.checkoutToken) {
-        throw new Error(order.error ?? "Connect Spring Boot backend or Razorpay credentials to complete live payment.");
+      if (!response.ok)
+        throw new Error(
+          order.error ?? "We could not start checkout. Please try again.",
+        );
+      if (order.paymentStatus === "PAID") {
+        setOrderCode(order.orderCode ?? "");
+        setPaid(true);
+        if (!buyNow) clearCart();
+        setPaying(false);
+        return;
       }
-
-      const checkout = new Razorpay({
+      if (!order.paymentConfigured || !order.keyId || !order.razorpayOrderId) {
+        setOrderCode(order.orderCode ?? "");
+        throw new Error(
+          "Your order is saved, but payment is unavailable. Your items are still in your bag.",
+        );
+      }
+      if (order.amountPaise !== total * 100)
+        throw new Error(
+          "Your order total has changed. Refresh checkout to review the latest price before paying.",
+        );
+      if (!(await loadCheckout()) || !window.Razorpay)
+        throw new Error("Secure payment could not load. Please try again.");
+      let verifying = false;
+      const checkout = new window.Razorpay({
         key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
+        order_id: order.razorpayOrderId,
+        amount: order.amountPaise,
+        currency: order.currency ?? "INR",
         name: "Luca Brasi International",
-        description: first.name,
-        order_id: order.orderId,
+        description: `Order ${order.orderCode}`,
         prefill: {
-          name: String(formData.get("name") ?? ""),
-          email: String(formData.get("email") ?? ""),
-          contact: String(formData.get("phone") ?? ""),
+          name: payload.customerName,
+          email: payload.customerEmail,
+          contact: payload.customerPhone,
         },
-        theme: { color: "#07162f" },
-        handler: async (response: RazorpaySuccess) => {
-          const verification = await fetch("/api/payments/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...response, checkoutToken: order.checkoutToken }),
-          });
-          const result = (await verification.json()) as { message?: string };
-          setMessage(result.message ?? (verification.ok ? "Payment verified." : "Payment could not be verified."));
+        theme: { color: "#142d50" },
+        handler: async (result: ProviderResult) => {
+          if (verifying) return;
+          verifying = true;
+          setOrderCode(order.orderCode ?? "");
+          try {
+            const verified = await fetch(
+              `${getApiOrigin()}/api/v1/payments/verify`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  razorpayOrderId: order.razorpayOrderId,
+                  razorpayPaymentId: result.razorpay_payment_id,
+                  razorpaySignature: result.razorpay_signature,
+                }),
+              },
+            );
+            const data = (await verified.json()) as {
+              verified?: boolean;
+              orderCode?: string;
+            };
+            if (verified.ok && data.verified === true) {
+              setOrderCode(data.orderCode ?? order.orderCode ?? "");
+              setPaid(true);
+              if (!buyNow) clearCart();
+              attempt.current = { signature: "", key: "" };
+            } else
+              setMessage(
+                "Payment is not confirmed yet. Check your order status before trying another payment.",
+              );
+          } catch {
+            setMessage(
+              "We could not confirm your payment. Check your order status before trying another payment.",
+            );
+          } finally {
+            setPaying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            if (!verifying) setPaying(false);
+          },
+        },
+      });
+      checkout.on?.("payment.failed", () => {
+        if (!verifying) {
+          setMessage(
+            "Payment was not completed. You can check your order status before retrying.",
+          );
+          setOrderCode(order.orderCode ?? "");
           setPaying(false);
-        },
-        modal: { ondismiss: () => setPaying(false) },
+        }
       });
       checkout.open();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Payment could not be started.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Payment could not be started.",
+      );
       setPaying(false);
     }
   }
-
-  return (
-    <section className="checkoutPage">
-      <div className="checkoutHeader">
-        <div>
-          <span className="eyebrow">Secure Advance Checkout</span>
-          <h1>Complete your order.</h1>
+  if (!catalog)
+    return (
+      <section className={styles.page}>
+        <div className={styles.container} role="status">
+          Preparing your checkout…
         </div>
-        <div className="secureLabel"><ShieldIcon /> PCI-secured provider checkout</div>
-      </div>
-
-      <div className="checkoutGrid">
-        <form
-          className="checkoutForm"
-          onSubmit={(event) => { event.preventDefault(); void beginPayment(event.currentTarget); }}
-        >
-          <section>
-            <div className="checkoutStep"><span>1</span><h2>Contact &amp; Pan-India delivery</h2></div>
-            <div className="fieldGrid">
-              <label>Full name<input name="name" required autoComplete="name" /></label>
-              <label>Mobile number<input name="phone" required type="tel" autoComplete="tel" placeholder="+91" /></label>
-              <label className="fullField">Email address<input name="email" required type="email" autoComplete="email" /></label>
-              <label className="fullField">Delivery address<textarea name="address" required rows={3} autoComplete="street-address" /></label>
-              <label>City<input name="city" required autoComplete="address-level2" /></label>
-              <label>State<input name="state" required autoComplete="address-level1" placeholder="e.g. Haryana" /></label>
-              <label>PIN code<input name="pincode" required inputMode="numeric" pattern="[1-9][0-9]{5}" autoComplete="postal-code" placeholder="6-digit PIN" /></label>
+      </section>
+    );
+  if (paid)
+    return (
+      <section className={styles.page}>
+        <div className={`${styles.card} ${styles.empty}`}>
+          <ShieldIcon />
+          <h1>Payment confirmed</h1>
+          <p>
+            Thank you. Your order reference is <strong>{orderCode}</strong>.
+          </p>
+          <Link
+            href={`/track-order?orderCode=${encodeURIComponent(orderCode)}`}
+          >
+            Track your order →
+          </Link>
+        </div>
+      </section>
+    );
+  if (!items.length)
+    return (
+      <section className={styles.page}>
+        <div className={`${styles.card} ${styles.empty}`}>
+          <h1>
+            {unavailable
+              ? "Checkout is temporarily unavailable"
+              : buyNow
+                ? "This item is unavailable"
+                : "Your bag is empty"}
+          </h1>
+          <p>
+            {unavailable
+              ? "We could not load the latest products. Please try again shortly."
+              : "Browse the collection to choose your next piece."}
+          </p>
+          <Link href="/">Explore the collection →</Link>
+        </div>
+      </section>
+    );
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  return (
+    <section className={styles.page}>
+      <div className={styles.container}>
+        <Link className={styles.back} href="/">
+          ← Continue shopping
+        </Link>
+        <header className={styles.header}>
+          <div>
+            <h1>Checkout</h1>
+            <p>A few details, then secure payment. You’re almost there.</p>
+          </div>
+          <span className={styles.secure}>
+            <ShieldIcon /> Secure checkout with Razorpay
+          </span>
+        </header>
+        <div className={styles.grid}>
+          <form
+            id="checkout-details"
+            className={styles.form}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void pay(event.currentTarget);
+            }}
+          >
+            <section className={styles.card}>
+              <div className={styles.step}>
+                <span>1</span>
+                <div>
+                  <h2>Contact &amp; delivery</h2>
+                  <p>Where should we send your order?</p>
+                </div>
+              </div>
+              <div className={styles.fields}>
+                <label>
+                  Full name
+                  <input
+                    name="name"
+                    required
+                    maxLength={150}
+                    autoComplete="name"
+                    placeholder="Your full name"
+                  />
+                </label>
+                <label>
+                  Mobile number
+                  <input
+                    name="phone"
+                    required
+                    type="tel"
+                    minLength={10}
+                    maxLength={20}
+                    autoComplete="tel"
+                    placeholder="e.g. 98765 43210"
+                  />
+                </label>
+                <label className={styles.wide}>
+                  Email address
+                  <input
+                    name="email"
+                    required
+                    type="email"
+                    maxLength={180}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                  />
+                </label>
+                <label className={styles.wide}>
+                  Street address
+                  <textarea
+                    name="address"
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    rows={2}
+                    autoComplete="street-address"
+                    placeholder="House / flat number, building and street"
+                  />
+                </label>
+                <label>
+                  City
+                  <input
+                    name="city"
+                    required
+                    maxLength={100}
+                    autoComplete="address-level2"
+                    placeholder="Your city"
+                  />
+                </label>
+                <label>
+                  State
+                  <input
+                    name="state"
+                    required
+                    maxLength={100}
+                    autoComplete="address-level1"
+                    placeholder="Your state"
+                  />
+                </label>
+                <label>
+                  PIN code
+                  <input
+                    name="pincode"
+                    required
+                    inputMode="numeric"
+                    pattern="[1-9][0-9]{5}"
+                    maxLength={6}
+                    autoComplete="postal-code"
+                    placeholder="6-digit PIN"
+                  />
+                </label>
+              </div>
+              <p className={styles.hint}>
+                Your contact details are used for order updates and delivery.
+              </p>
+            </section>
+            <section className={styles.card}>
+              <div className={styles.step}>
+                <span>2</span>
+                <div>
+                  <h2>Payment</h2>
+                  <p>Choose your payment method in the next step.</p>
+                </div>
+              </div>
+              <div className={styles.paymentInfo}>
+                <ShieldIcon />
+                <div>
+                  <strong>Pay securely with Razorpay</strong>
+                  <p>
+                    Continue to choose from the UPI apps, cards and other
+                    methods available for your payment. Card details are entered
+                    in Razorpay checkout.
+                  </p>
+                </div>
+              </div>
+              <div
+                className={styles.methods}
+                aria-label="Hosted payment options"
+              >
+                <span>UPI apps</span>
+                <span>Debit &amp; credit cards</span>
+                <span>Razorpay checkout</span>
+              </div>
+            </section>
+            {(invalid || unavailable) && (
+              <div className={styles.notice} role="alert">
+                Some items or checkout services are unavailable. Please return
+                to the shop and review your selection.
+              </div>
+            )}
+            {message && (
+              <div className={styles.notice} role="status" aria-live="polite">
+                <p>{message}</p>
+                {orderCode && (
+                  <Link
+                    href={`/track-order?orderCode=${encodeURIComponent(orderCode)}`}
+                  >
+                    Check order {orderCode} →
+                  </Link>
+                )}
+              </div>
+            )}
+          </form>
+          <aside className={styles.summary} aria-label="Order summary">
+            <div className={styles.summaryHeader}>
+              <h2>Your order</h2>
+              <span>
+                {count} {count === 1 ? "item" : "items"}
+              </span>
             </div>
-          </section>
-
-          <section>
-            <div className="checkoutStep"><span>2</span><h2>Advance online payment</h2></div>
-            <div className="paymentMethods">
-              <button type="button" className={payment === "upi" ? "active" : ""} onClick={() => setPayment("upi")}><strong>UPI / QR Code</strong><small>Scan &amp; pay via any UPI app</small></button>
-              <button type="button" className={payment === "gpay" ? "active" : ""} onClick={() => setPayment("gpay")}><strong>Google Pay</strong><small>One-tap mobile UPI</small></button>
-              <button type="button" className={payment === "card" ? "active" : ""} onClick={() => setPayment("card")}><strong>Debit / Credit Card</strong><small>Visa, Mastercard &amp; RuPay</small></button>
-            </div>
-            <div className="paymentPreview">
-              {payment === "upi" && <><div className="qrPlaceholder"><span>LB</span></div><p>A dynamic Razorpay UPI QR code opens securely at confirmation and expires after the payment window.</p></>}
-              {payment === "gpay" && <p>Google Pay UPI intent opens directly through Razorpay Checkout on supported devices.</p>}
-              {payment === "card" && <p>Debit and Credit Card details are entered inside PCI-DSS Razorpay hosted fields—never touching Luca Brasi servers.</p>}
-            </div>
-          </section>
-
-          {backendUnavailable && IS_STRICT_BACKEND && (
-            <div className="checkoutNotice" role="alert">
-              <p>Live checkout service is temporarily unavailable. Checkout is paused to protect pricing and payment integrity. Please retry shortly.</p>
-            </div>
-          )}
-
-          {message && (
-            <div className="checkoutNotice" role="status">
-              <p>{message}</p>
-              {confirmedOrderCode && (
-                <Link className="textLink" href={`/track-order?orderCode=${encodeURIComponent(confirmedOrderCode)}`}>
-                  Track order {confirmedOrderCode} →
-                </Link>
-              )}
-            </div>
-          )}
-
-          <button className="primaryButton checkoutButton" type="submit" disabled={paying || (backendUnavailable && IS_STRICT_BACKEND)}>
-            {paying ? "Opening secure payment..." : backendUnavailable && IS_STRICT_BACKEND ? "Checkout temporarily unavailable" : `Pay ${inr.format(grandTotal)} securely`}
-          </button>
-        </form>
-
-        <aside className="orderSummary">
-          <h2>Order Summary ({lineItems.reduce((s, i) => s + i.quantity, 0)} items)</h2>
-          <div className="summaryList">
-            {lineItems.map((item) => (
-              <div className="summaryProduct" key={item.key}>
-                <div><Image src={item.image} alt={item.name} fill sizes="112px" /></div>
-                <span>
+            {items.map((item) => (
+              <div className={styles.product} key={item.key}>
+                <div className={styles.image}>
+                  <Image src={item.image} alt={item.name} fill sizes="76px" />
+                </div>
+                <div>
                   <strong>{item.name}</strong>
-                  <small>{item.colour} · Size {item.size} · Qty {item.quantity}</small>
+                  <small>
+                    {item.colour} · Size {item.size} · Qty {item.quantity}
+                  </small>
                   <em>{inr.format(item.unitPrice * item.quantity)}</em>
-                </span>
+                </div>
               </div>
             ))}
-          </div>
-
-          <label className="couponField">
-            Dealer discount coupon
-            <div>
-              <input
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder="e.g. LBI-DEALER-01"
-              />
-              <button type="button" onClick={() => { void applyCoupon(); }}>Apply</button>
+            <div className={styles.coupon}>
+              <label htmlFor="checkout-coupon">Have a dealer coupon?</label>
+              <div className={styles.couponRow}>
+                <input
+                  id="checkout-coupon"
+                  value={couponInput}
+                  maxLength={40}
+                  placeholder="Enter coupon code"
+                  onChange={(event) =>
+                    setCouponInput(event.target.value.toUpperCase())
+                  }
+                />
+                <button
+                  type="button"
+                  disabled={couponBusy || paying || !couponInput.trim()}
+                  onClick={() => void applyCoupon()}
+                >
+                  {couponBusy ? "Checking…" : "Apply"}
+                </button>
+              </div>
+              {couponNotice && (
+                <p role="status">
+                  {coupon?.valid && !appliedCoupon
+                    ? "Your bag changed. Apply the coupon again to update your savings."
+                    : couponNotice}
+                </p>
+              )}
+              {coupon?.valid && (
+                <button
+                  type="button"
+                  className={styles.remove}
+                  onClick={() => {
+                    setCoupon(null);
+                    setCouponInput("");
+                    setCouponNotice("Coupon removed.");
+                  }}
+                >
+                  Remove {coupon.code}
+                </button>
+              )}
             </div>
-          </label>
-          {couponNotice && <p className="couponStatus">{couponNotice}</p>}
-          {appliedCoupon?.valid && (
+            <dl className={styles.totals}>
+              <div>
+                <dt>Subtotal</dt>
+                <dd>{inr.format(subtotal)}</dd>
+              </div>
+              {discount > 0 && (
+                <div>
+                  <dt>Coupon savings</dt>
+                  <dd>−{inr.format(discount)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Delivery</dt>
+                <dd>{delivery ? inr.format(delivery) : "Free"}</dd>
+              </div>
+              <div className={styles.total}>
+                <dt>Total</dt>
+                <dd>{inr.format(total)}</dd>
+              </div>
+            </dl>
             <button
-              type="button"
-              className="couponRemoveBtn"
-              onClick={() => { setAppliedCoupon(null); setCouponInput(""); setCouponNotice("Coupon removed."); }}
+              className={styles.pay}
+              form="checkout-details"
+              type="submit"
+              disabled={paying || unavailable || invalid}
             >
-              Remove {appliedCoupon.code} ({appliedCoupon.discountPercent}% off)
+              {paying
+                ? "Confirming your payment…"
+                : `Continue to pay ${inr.format(total)} →`}
             </button>
-          )}
-
-          <dl>
-            <div><dt>Subtotal</dt><dd>{inr.format(subtotal)}</dd></div>
-            {couponDiscount > 0 && (
-              <div><dt>Dealer Coupon ({appliedCoupon?.code})</dt><dd>−{inr.format(couponDiscount)}</dd></div>
-            )}
-            <div><dt>Pan-India Delivery</dt><dd>{delivery ? inr.format(delivery) : "Complimentary"}</dd></div>
-            <div className="summaryTotal"><dt>Grand Total</dt><dd>{inr.format(grandTotal)}</dd></div>
-          </dl>
-          <p>Prices include applicable taxes. Orders are confirmed via verified Spring Boot payment webhooks.</p>
-        </aside>
+            <p className={styles.fine}>
+              Prices include applicable taxes.
+              <br />
+              Your payment is confirmed securely before fulfillment.
+            </p>
+          </aside>
+        </div>
       </div>
     </section>
   );

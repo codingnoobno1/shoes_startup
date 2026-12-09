@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import checkoutStyles from "./checkout.module.css";
 import {
   DEFAULT_STORE_CONFIG,
   fetchStoreConfig,
@@ -66,6 +67,16 @@ export function Footer() {
   }, []);
 
   if (pathname.startsWith("/admin")) return null;
+  if (pathname === "/checkout") return (
+    <footer className={checkoutStyles.siteFooter}>
+      <span>© {new Date().getFullYear()} Luca Brasi International</span>
+      <nav aria-label="Checkout policies">
+        <Link href="/shipping">Delivery</Link>
+        <Link href="/returns">Returns &amp; refunds</Link>
+        <Link href="/privacy">Privacy</Link>
+      </nav>
+    </footer>
+  );
 
   const waDigits = (config.whatsappNumber || "").replace(/\D/g, "");
   const waHref = waDigits

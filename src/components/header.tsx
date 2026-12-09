@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BagIcon, CloseIcon, MenuIcon } from "@/components/icons";
 import { openCartDrawer, useCartCount } from "@/lib/cart-store";
+import checkoutStyles from "./checkout.module.css";
 
 const links = [
   { href: "/", label: "Shop Now" },
@@ -21,6 +22,15 @@ export function Header() {
   const bagCount = useCartCount();
 
   if (pathname.startsWith("/admin")) return null;
+  if (pathname === "/checkout") return (
+    <header className={checkoutStyles.siteHeader}>
+      <Link href="/" aria-label="Luca Brasi International home">
+        <Image src="/brand/luca-brasi-monogram.svg" alt="" width={42} height={42} priority />
+        <span><strong>Luca Brasi</strong><small>International</small></span>
+      </Link>
+      <Link href="/contact">Need help?</Link>
+    </header>
+  );
 
   return (
     <>
