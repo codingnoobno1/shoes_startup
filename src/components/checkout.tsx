@@ -14,10 +14,21 @@ import {
   type CouponValidationResponse,
 } from "@/lib/storefront-api";
 import styles from "./checkout.module.css";
+import { customerRequest, type CustomerProfile } from "@/lib/customer-api";
 
 type ProviderResult = {
   razorpay_payment_id: string;
   razorpay_signature: string;
+};
+type CreatedOrder = {
+  error?: string;
+  orderCode?: string;
+  paymentConfigured?: boolean;
+  paymentStatus?: string;
+  keyId?: string;
+  razorpayOrderId?: string;
+  amountPaise?: number;
+  currency?: string;
 };
 type RazorpayCheckout = new (options: Record<string, unknown>) => {
   open: () => void;
@@ -71,14 +82,16 @@ export function Checkout() {
   const [orderCode, setOrderCode] = useState("");
   const [paid, setPaid] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const attempt = useRef({ signature: "", key: "" });
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const [state, response] = await Promise.all([
+        const [state, response, profile] = await Promise.all([
           fetchStorefrontCatalogState(),
           fetch(`${getApiOrigin()}/api/v1/store/config`, { cache: "no-store" }),
+          customerRequest<CustomerProfile>("/me").catch(() => null),
         ]);
         if (state.serviceUnavailable || !response.ok)
           throw new Error("Checkout unavailable");
@@ -90,6 +103,7 @@ export function Checkout() {
         )
           throw new Error("Delivery unavailable");
         if (active) {
+          setCustomer(profile);
           setCatalog(state.products);
           setPolicy(settings);
         }
@@ -200,28 +214,22 @@ export function Checkout() {
     if (attempt.current.signature !== signature)
       attempt.current = { signature, key: crypto.randomUUID() };
     try {
-      const response = await fetch(`${getApiOrigin()}/api/v1/orders`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...payload,
-          idempotencyKey: attempt.current.key,
-        }),
-      });
-      const order = (await response.json()) as {
-        error?: string;
-        orderCode?: string;
-        paymentConfigured?: boolean;
-        paymentStatus?: string;
-        keyId?: string;
-        razorpayOrderId?: string;
-        amountPaise?: number;
-        currency?: string;
-      };
-      if (!response.ok)
-        throw new Error(
-          order.error ?? "We could not start checkout. Please try again.",
-        );
+      const orderPayload = { ...payload, idempotencyKey: attempt.current.key };
+      let order: CreatedOrder;
+      if (customer)
+        order = await customerRequest<CreatedOrder>("/orders", orderPayload);
+      else {
+        const response = await fetch(`${getApiOrigin()}/api/v1/orders`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(orderPayload),
+        });
+        order = (await response.json()) as CreatedOrder;
+        if (!response.ok)
+          throw new Error(
+            order.error ?? "We could not start checkout. Please try again.",
+          );
+      }
       if (order.paymentStatus === "PAID") {
         setOrderCode(order.orderCode ?? "");
         setPaid(true);
@@ -389,6 +397,25 @@ export function Checkout() {
             }}
           >
             <section className={styles.card}>
+              <p className={styles.hint}>
+                {customer ? (
+                  <>
+                    Signed in as <strong>{customer.email}</strong>. This order
+                    will appear in <Link href="/account">your account</Link>.
+                  </>
+                ) : (
+                  <>
+                    Already a customer?{" "}
+                    <Link
+                      href={`/account?next=${encodeURIComponent("/checkout?" + params.toString())}`}
+                    >
+                      Sign in or create an account
+                    </Link>{" "}
+                    to keep your orders together. You can also continue as a
+                    guest.
+                  </>
+                )}
+              </p>
               <div className={styles.step}>
                 <span>1</span>
                 <div>
@@ -401,6 +428,8 @@ export function Checkout() {
                   Full name
                   <input
                     name="name"
+                    key={customer?.id ?? "guest-name"}
+                    defaultValue={customer?.fullName ?? ""}
                     required
                     maxLength={150}
                     autoComplete="name"
@@ -423,6 +452,9 @@ export function Checkout() {
                   Email address
                   <input
                     name="email"
+                    key={customer?.email ?? "guest-email"}
+                    defaultValue={customer?.email ?? ""}
+                    readOnly={Boolean(customer)}
                     required
                     type="email"
                     maxLength={180}

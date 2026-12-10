@@ -46,7 +46,7 @@ export function ThemeEngine() {
   const activeTheme = getStoreTheme(activeId);
   const detailTheme = getStoreTheme(detailId);
   const isAdmin = pathname.startsWith("/admin");
-  const isCheckout = pathname === "/checkout";
+  const isCheckout = pathname === "/checkout" || pathname === "/account";
 
   useEffect(() => {
     if (isAdmin) {
