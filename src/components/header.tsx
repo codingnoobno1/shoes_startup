@@ -22,7 +22,7 @@ export function Header() {
   const bagCount = useCartCount();
 
   if (pathname.startsWith("/admin")) return null;
-  if (pathname === "/checkout") return (
+  if (pathname === "/checkout" || pathname === "/account") return (
     <header className={checkoutStyles.siteHeader}>
       <Link href="/" aria-label="Luca Brasi International home">
         <Image src="/brand/luca-brasi-monogram.svg" alt="" width={42} height={42} priority />
@@ -63,6 +63,7 @@ export function Header() {
         </nav>
 
         <div className="headerActions">
+          <Link href="/account" className="iconButton" aria-label="Your account" style={{color:"#c9a45d"}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></Link>
           <button
             type="button"
             className="iconButton"

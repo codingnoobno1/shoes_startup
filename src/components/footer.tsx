@@ -67,7 +67,7 @@ export function Footer() {
   }, []);
 
   if (pathname.startsWith("/admin")) return null;
-  if (pathname === "/checkout") return (
+  if (pathname === "/checkout" || pathname === "/account") return (
     <footer className={checkoutStyles.siteFooter}>
       <span>© {new Date().getFullYear()} Luca Brasi International</span>
       <nav aria-label="Checkout policies">
