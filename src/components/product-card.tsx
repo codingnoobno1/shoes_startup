@@ -1,78 +1,77 @@
 "use client";
-
 import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/data/catalog";
 import { ArrowIcon } from "@/components/icons";
-import { addToCart, openCartDrawer } from "@/lib/cart-store";
 import { discountPercent, inr } from "@/lib/money";
+import styles from "./product-card.module.css";
 
 export function ProductCard({ product }: { product: Product }) {
   const discount = discountPercent(product.mrp, product.price);
-
-  function shareListing(channel: "whatsapp" | "facebook") {
-    const url = `${window.location.origin}/product/${product.slug}`;
-    const text = `Luca Brasi International — ${product.name} at ${inr.format(product.price)} (${discount}% off MRP ${inr.format(product.mrp)})`;
-    const shareUrl =
-      channel === "whatsapp"
-        ? `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`
-        : `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-    window.open(shareUrl, "_blank", "noopener,noreferrer,width=720,height=620");
-  }
-
-  function handleQuickAdd() {
-    addToCart(product, product.sizes[0] ?? "M", product.colours[0]?.name ?? "Midnight", 1);
-    openCartDrawer();
-  }
-
+  const href = "/product/" + encodeURIComponent(product.slug);
   return (
-    <article className="productCard">
-      <Link className="productImage" href={`/product/${product.slug}`}>
+    <article className={styles.card} data-product-price={product.price}>
+      <Link
+        className={styles.image}
+        href={href}
+        aria-label={`View ${product.name}`}
+      >
         <Image
           src={product.image}
           alt={product.name}
           fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1100px) 50vw, 33vw"
+          sizes="(max-width:600px) 50vw,(max-width:1000px) 33vw,25vw"
         />
-        <span className="productBadge">{product.badge}</span>
-        <span className="viewCue" aria-hidden="true"><ArrowIcon /></span>
+        {product.stockQuantity === 0 ? (
+          <span className={styles.badge}>Sold out</span>
+        ) : (
+          product.badge && <span className={styles.badge}>{product.badge}</span>
+        )}
+        <span className={styles.view} aria-hidden="true">
+          <ArrowIcon />
+        </span>
       </Link>
-      <div className="productInfo">
-        <div className="productMeta">
+      <div className={styles.info}>
+        <div className={styles.meta}>
           <span>{product.category}</span>
-          <span>★ {product.rating} · {product.reviewCount}</span>
+          {product.reviewCount > 0 && (
+            <span className={styles.rating}>
+              <span aria-hidden="true">★</span> {product.rating.toFixed(1)}{" "}
+              <small>({product.reviewCount})</small>
+            </span>
+          )}
         </div>
-        <Link href={`/product/${product.slug}`}>
+        <Link href={href}>
           <h3>{product.name}</h3>
         </Link>
-        <div className="swatchRow" aria-label="Available colours">
-          {product.colours.map((colour) => (
-            <span
-              className="swatch"
-              style={{ backgroundColor: colour.hex }}
-              title={colour.name}
-              key={colour.name}
-            />
-          ))}
-          <span className="variantSummary">{product.sizes.length} sizes</span>
-        </div>
-        <div className="priceRow">
+        <div className={styles.price}>
           <strong>{inr.format(product.price)}</strong>
-          <s>{inr.format(product.mrp)}</s>
-          <span>{discount}% off</span>
+          {product.mrp > product.price && (
+            <>
+              <s>{inr.format(product.mrp)}</s>
+              <span>{discount}% off</span>
+            </>
+          )}
         </div>
-        <div className="offerLine">{product.offer}</div>
-        <div className="cardActionRow">
-          <button type="button" className="cardAddButton" onClick={handleQuickAdd}>
-            Add to bag
-          </button>
-          <button type="button" className="cardShareBtn" onClick={() => shareListing("whatsapp")} aria-label={`Share ${product.name} on WhatsApp`}>
-            WA
-          </button>
-          <button type="button" className="cardShareBtn" onClick={() => shareListing("facebook")} aria-label={`Share ${product.name} on Facebook`}>
-            FB
-          </button>
+        <div className={styles.variants}>
+          <div aria-label="Available colours">
+            {product.colours.slice(0, 4).map((colour) => (
+              <span
+                key={colour.name}
+                title={colour.name}
+                style={{ background: colour.hex }}
+              />
+            ))}
+            {product.colours.length > 4 && (
+              <small>+{product.colours.length - 4}</small>
+            )}
+          </div>
+          <span>{product.sizes.length} sizes</span>
         </div>
+        <Link className={styles.choose} href={href}>
+          {product.stockQuantity === 0 ? "View details" : "Choose options"}
+          <ArrowIcon width={16} height={16} />
+        </Link>
       </div>
     </article>
   );

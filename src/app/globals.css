@@ -1545,7 +1545,8 @@ html[data-theme="noir-champagne"] .deliveryPolicyLink {
   border-left: 1px solid var(--theme-border);
   transform: translateX(105%); transition: transform .3s ease;
 }
-.cartDrawer.open { transform: translateX(0); }
+.cartDrawer[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+.cartDrawer.open { transform: translateX(0); visibility: visible; }
 .cartDrawerHead {
   padding: 20px 22px; display: flex; justify-content: space-between; align-items: center;
   border-bottom: 1px solid var(--theme-border);
