@@ -68,7 +68,7 @@ export default async function AboutPage() {
           <p>
             Our approach is guided by structured product evaluation, quality assurance and clearly defined standard operating procedures (SOPs). These practices inform every part of our business—from product development and supplier coordination to customer experience and B2B partnerships. We believe a strong brand is built through consistency, integrity and attention to detail.
           </p>
-          <Link className="textLink" href="/">Explore the collection <span>→</span></Link>
+          <Link className="textLink" href="/shop">Explore the collection <span>→</span></Link>
         </div>
       </section>
 
@@ -116,7 +116,7 @@ export default async function AboutPage() {
         </div>
         <div className="brandCategoryStrip">
           {categoryDefinitions.filter((c) => c.active).map((cat) => (
-            <Link key={cat.slug} href="/" className="brandCatPill">
+            <Link key={cat.slug} href={`/shop?category=${encodeURIComponent(cat.slug)}`} className="brandCatPill">
               <strong>{cat.name}</strong>
               <small>{cat.description}</small>
             </Link>

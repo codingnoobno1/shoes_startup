@@ -94,7 +94,7 @@ export function ProductDetail({
   return (
     <section className="productDetailShell">
       <div className="productBreadcrumb">
-        <Link href="/">Shop Now</Link><span>/</span><span>{product.category}</span><span>/</span><strong>{product.name}</strong>
+        <Link href="/shop">Shop</Link><span>/</span><Link href={`/shop?category=${encodeURIComponent(product.categorySlug??product.category)}`}>{product.category}</Link><span>/</span><strong>{product.name}</strong>
       </div>
 
       <div className="productDetailGrid">
@@ -268,7 +268,7 @@ export function ProductDetail({
               <span className="eyebrow">Recommended for you</span>
               <h2 id="related-heading">Related Luca Brasi Pieces</h2>
             </div>
-            <Link className="textLink" href="/">Browse all categories →</Link>
+            <Link className="textLink" href="/shop">Browse all categories →</Link>
           </div>
           <div className="productGrid">
             {related.map((item) => (

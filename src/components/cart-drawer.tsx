@@ -25,7 +25,7 @@ export function CartDrawer() {
   return (
     <>
       {open && <button className="cartScrim" onClick={() => setOpen(false)} aria-label="Close shopping bag" />}
-      <aside className={`cartDrawer ${open ? "open" : ""}`} aria-hidden={!open} aria-label="Shopping bag">
+      <aside className={`cartDrawer ${open ? "open" : ""}`} aria-hidden={!open} inert={!open} aria-label="Shopping bag">
         <header className="cartDrawerHead">
           <div>
             <span>Luca Brasi Bag</span>
@@ -48,7 +48,7 @@ export function CartDrawer() {
           {items.length === 0 ? (
             <div className="cartEmpty">
               <p>Your shopping bag is currently empty.</p>
-              <Link href="/" className="primaryButton" onClick={() => setOpen(false)}>
+              <Link href="/shop" className="primaryButton" onClick={() => setOpen(false)}>
                 Explore the collection
               </Link>
             </div>

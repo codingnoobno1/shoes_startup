@@ -74,3 +74,29 @@ export function MenuIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function UserIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+    </svg>
+  );
+}
+export function PackageIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z" />
+      <path d="m3 8 9 5 9-5M12 13v8M7.5 5.5l9 5" />
+    </svg>
+  );
+}
+export function FilterIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 7h16M4 17h16" />
+      <circle cx="9" cy="7" r="2" fill="currentColor" />
+      <circle cx="15" cy="17" r="2" fill="currentColor" />
+    </svg>
+  );
+}

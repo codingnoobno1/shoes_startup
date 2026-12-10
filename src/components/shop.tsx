@@ -1,291 +1,258 @@
 "use client";
-
-import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { categoryDefinitions, products as seedProducts, type CategoryDefinition, type Product } from "@/data/catalog";
-import { SearchIcon, ShieldIcon, TruckIcon } from "@/components/icons";
+import {
+  ArrowIcon,
+  ShieldIcon,
+  TruckIcon,
+  UserIcon,
+  PackageIcon,
+} from "@/components/icons";
 import { ProductCard } from "@/components/product-card";
-import { DeliveryChecker } from "@/components/delivery-checker";
-import { discountPercent, inr } from "@/lib/money";
-import { fetchStorefrontCatalogState } from "@/lib/storefront-api";
-
-type SortMode = "featured" | "price_asc" | "price_desc" | "discount_desc";
+import { useCatalog } from "@/lib/use-catalog";
+import { inr } from "@/lib/money";
+import styles from "./storefront.module.css";
 
 export function Shop() {
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>(seedProducts);
-  const [allCategories, setAllCategories] = useState<CategoryDefinition[]>(categoryDefinitions);
-  const [serviceUnavailable, setServiceUnavailable] = useState(false);
-  const [category, setCategory] = useState("All");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortMode>("featured");
-
-  useEffect(() => {
-    let active = true;
-    void fetchStorefrontCatalogState().then((state) => {
-      if (!active) return;
-      setServiceUnavailable(state.serviceUnavailable);
-      if (state.products.length) setCatalogProducts(state.products);
-      if (state.categories.length) setAllCategories(state.categories);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const activeCategories = useMemo(
-    () => allCategories.filter((item) => item.active),
-    [allCategories],
-  );
-  const upcomingCategories = useMemo(
-    () => allCategories.filter((item) => !item.active),
-    [allCategories],
-  );
-
-  const visibleProducts = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    const filtered = catalogProducts.filter((product) => {
-      const inCategory =
-        category === "All" ||
-        product.category.toLowerCase() === category.toLowerCase() ||
-        product.categorySlug?.toLowerCase() === category.toLowerCase();
-      const matches =
-        !normalized ||
-        `${product.name} ${product.category} ${product.description} ${product.offer}`
-          .toLowerCase()
-          .includes(normalized);
-      return inCategory && matches;
-    });
-
-    if (sort === "price_asc") return [...filtered].sort((a, b) => a.price - b.price);
-    if (sort === "price_desc") return [...filtered].sort((a, b) => b.price - a.price);
-    if (sort === "discount_desc") {
-      return [...filtered].sort(
-        (a, b) => discountPercent(b.mrp, b.price) - discountPercent(a.mrp, a.price),
-      );
-    }
-    return filtered;
-  }, [catalogProducts, category, query, sort]);
-
-  function selectDepartment(nextCategory: string) {
-    setCategory(nextCategory);
-    const section = document.getElementById("collection");
-    section?.scrollIntoView({ behavior: "smooth" });
-  }
-
+  const { products, categories, loading, unavailable, retry } = useCatalog();
+  const signature =
+    products.find((product) => product.categorySlug === "leather-shoes") ??
+    products[0];
+  const blazer = products.find((product) => product.categorySlug === "blazers");
+  const collections = categories
+    .map((category) => ({
+      category,
+      product: products.find(
+        (product) =>
+          product.categorySlug === category.slug ||
+          product.category === category.name,
+      ),
+    }))
+    .filter((item) => item.product);
   return (
-    <>
-      {serviceUnavailable && (
-        <div className="checkoutNotice" role="alert" style={{ margin: "12px auto", maxWidth: "1200px" }}>
-          <p>Live catalog pricing and inventory service is temporarily reconnecting. Checkout is paused until live pricing is restored.</p>
-        </div>
-      )}
-      <section className="marketplaceHome" aria-label="Marketplace-style shopping home">
-        <nav className="marketplaceNav" aria-label="Marketplace categories">
-          <button type="button" onClick={() => selectDepartment("All")}><span>☰</span> All departments</button>
-          <button type="button" onClick={() => selectDepartment("Men's Leather Shoes")}>Leather shoes</button>
-          <button type="button" onClick={() => selectDepartment("Shirts")}>Shirts</button>
-          <button type="button" onClick={() => selectDepartment("Blazers")}>Blazers</button>
-          <button type="button" onClick={() => selectDepartment("Vests")}>Vests</button>
-          <button type="button" onClick={() => selectDepartment("Innerwear")}>Innerwear</button>
-          <Link href="/shipping">Pan-India delivery</Link>
-          <Link href="/become-a-distributor">Distributor programme</Link>
-        </nav>
-
-        <div className="marketplaceMosaic" id="marketplace-categories">
-          <Link className="marketplaceLead" href={`/product/${catalogProducts[0].slug}`}>
-            <span className="marketplaceLabel">{catalogProducts[0].offer}</span>
-            <h1>The Luca Brasi<br />signature collection.</h1>
-            <p>Genuine leather footwear, cotton shirts, blazers &amp; menswear at introductory prices.</p>
-            <div className="marketplaceLeadImage"><Image src={catalogProducts[0].image} alt={catalogProducts[0].name} fill sizes="(max-width: 800px) 86vw, 34vw" /></div>
-            <strong>Shop {catalogProducts[0].name} <span>→</span></strong>
-          </Link>
-
-          <div className="marketplaceFeatureGrid">
-            {catalogProducts.slice(1, 5).map((product, index) => (
-              <Link className={`marketplaceFeature feature-${index + 1}`} href={`/product/${product.slug}`} key={product.id}>
-                <span>{product.category}</span>
-                <h2>{index === 0 ? "Tailored presence" : index === 1 ? "Everyday cotton luxury" : index === 2 ? "Finish the occasion" : "Refined essentials"}</h2>
-                <div><Image src={product.image} alt={product.name} fill sizes="(max-width: 800px) 70vw, 18vw" /></div>
-                <small>{product.name} →</small>
-              </Link>
-            ))}
-          </div>
-
-          <div className="marketplaceDealRow" id="marketplace-deals">
-            {catalogProducts.slice(0, 5).map((product, index) => (
-              <Link className={`marketplaceDeal deal-${index + 1}`} href={`/product/${product.slug}`} key={product.id}>
-                <div><span>{product.offer}</span><h3>{product.category}</h3><small>From {inr.format(product.price)} · {discountPercent(product.mrp, product.price)}% off</small></div>
-                <figure><Image src={product.image} alt={product.name} fill sizes="(max-width: 800px) 65vw, 15vw" /></figure>
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <div className="marketplaceServiceBar">
-          <div><strong>Pan-India tracked delivery</strong><span>Dispatched from Yamuna Nagar</span></div>
-          <div><strong>Advance online payment</strong><span>UPI QR, Google Pay &amp; Cards</span></div>
-          <div><strong>Dealer discount coupons</strong><span>20 partner codes supported</span></div>
-          <div><strong>Business partnerships</strong><span>Dealerships &amp; bulk enquiries</span></div>
-        </div>
-      </section>
-
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="heroCopy">
-          <span className="eyebrow">Luca Brasi International · Direct Storefront</span>
-          <h1 id="hero-title">Dress like your<br /><em>name matters.</em></h1>
+    <div className={styles.home}>
+      <section className={styles.hero} aria-labelledby="home-title">
+        <div className={styles.heroCopy}>
+          <p className={styles.kicker}>LUCA BRASI INTERNATIONAL</p>
+          <h1 id="home-title">
+            Presence, in
+            <br />
+            every detail.
+          </h1>
           <p>
-            Genuine full-grain leather footwear, crisp cotton shirts, structured blazers and everyday essentials—crafted for presence and delivered across India.
+            Considered footwear. Refined menswear.
+            <br />
+            Pieces for the way you carry yourself.
           </p>
-          <div className="heroCtaRow">
-            <a className="primaryButton" href="#collection">
-              Shop the collection <span>↘</span>
-            </a>
-            <Link className="secondaryOutlineBtn" href="/about">
-              The Luca Brasi Brand
+          <div className={styles.heroActions}>
+            <Link className={styles.goldButton} href="/shop">
+              Explore the collection <ArrowIcon width={17} />
+            </Link>
+            <Link className={styles.storyLink} href="/about">
+              Our story <ArrowIcon width={16} />
             </Link>
           </div>
+          <span className={styles.heroFootnote}>
+            FOOTWEAR &amp; MENSWEAR · DELIVERED ACROSS INDIA
+          </span>
         </div>
-        <div className="heroVisual" aria-label="Featured Bravura Oxford shoes">
-          <div className="heroOrb" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={catalogProducts[0].image} alt={catalogProducts[0].name} />
-          <div className="heroProductTag">
-            <span>01 / Signature piece</span>
-            <strong>{catalogProducts[0].name}</strong>
-            <small>{inr.format(catalogProducts[0].price)} · {discountPercent(catalogProducts[0].mrp, catalogProducts[0].price)}% off</small>
-          </div>
-        </div>
-        <div className="heroIndex" aria-hidden="true">01</div>
-      </section>
-
-      <section className="trustStrip" aria-label="Shopping assurances">
-        <div><TruckIcon /><span><strong>Pan-India tracked delivery</strong>Complimentary above ₹2,999</span></div>
-        <div><ShieldIcon /><span><strong>Advance online payments</strong>UPI QR, Google Pay, Debit &amp; Credit Cards</span></div>
-        <div><span className="trustMonogram">LB</span><span><strong>Luca Brasi quality</strong>Full-grain leather &amp; fine cotton</span></div>
-      </section>
-
-      <section className="collection" id="collection" aria-labelledby="collection-title">
-        <div className="sectionHeading">
-          <div>
-            <span className="eyebrow">Explore the collection</span>
-            <h2 id="collection-title">Shop Luca Brasi</h2>
-          </div>
-          <p>
-            Browse by category, inspect 4–5 detailed views, choose your size and colour, or share any piece directly on WhatsApp and Facebook.
-          </p>
-        </div>
-
-        <div className="catalogToolbar">
-          <div className="categoryTabs" role="tablist" aria-label="Product categories">
-            <button
-              className={category === "All" ? "selected" : ""}
-              onClick={() => setCategory("All")}
-              role="tab"
-              aria-selected={category === "All"}
+        <div className={styles.heroVisual}>
+          <Image
+            src={signature?.image ?? "/products/oxford-shoes.jpg"}
+            alt={signature?.name ?? "Luca Brasi leather footwear"}
+            fill
+            priority
+            sizes="(max-width:760px) 100vw,60vw"
+          />
+          <span className={styles.heroIndex}>THE SIGNATURE EDIT / 01</span>
+          {signature && (
+            <Link
+              className={styles.heroCaption}
+              href={"/product/" + signature.slug}
             >
-              All
-            </button>
-            {activeCategories.map((item) => (
-              <button
-                className={category === item.name ? "selected" : ""}
-                onClick={() => setCategory(item.name)}
-                role="tab"
-                aria-selected={category === item.name}
-                key={item.slug}
+              <span>
+                <small>IN FOCUS</small>
+                <strong>{signature.name}</strong>
+              </span>
+              <span>
+                {inr.format(signature.price)} <ArrowIcon width={18} />
+              </span>
+            </Link>
+          )}
+        </div>
+      </section>
+      <div className={styles.services} aria-label="Shopping with Luca Brasi">
+        <Link href="/shipping">
+          <TruckIcon />
+          <span>
+            <strong>Delivered with care</strong>
+            <small>Explore our shipping policy</small>
+          </span>
+        </Link>
+        <Link href="/track-order">
+          <PackageIcon />
+          <span>
+            <strong>Follow your order</strong>
+            <small>From dispatch to your doorstep</small>
+          </span>
+        </Link>
+        <Link href="/checkout">
+          <ShieldIcon />
+          <span>
+            <strong>Secure online payment</strong>
+            <small>Protected checkout with Razorpay</small>
+          </span>
+        </Link>
+        <Link href="/contact">
+          <UserIcon />
+          <span>
+            <strong>A personal touch</strong>
+            <small>Our team is here to help</small>
+          </span>
+        </Link>
+      </div>
+      {unavailable && (
+        <div className={styles.error} role="alert">
+          <p>
+            We couldn’t load the current collection. Please try again shortly.
+          </p>
+          <button onClick={retry}>Try again</button>
+        </div>
+      )}
+      <section className={styles.section} aria-labelledby="collections-title">
+        <div className={styles.sectionHead}>
+          <div>
+            <p className={styles.kicker}>A PLACE FOR EVERY PIECE</p>
+            <h2 id="collections-title">Find your signature.</h2>
+          </div>
+          <Link href="/shop">
+            Shop all collections <ArrowIcon width={17} />
+          </Link>
+        </div>
+        {loading ? (
+          <div className={styles.loading} role="status">
+            Preparing the collection…
+          </div>
+        ) : collections.length > 0 ? (
+          <div className={styles.collections}>
+            {collections.map(({ category, product }) => (
+              <Link
+                href={"/shop?category=" + encodeURIComponent(category.slug)}
+                className={styles.collectionCard}
+                key={category.slug}
               >
-                {item.name}
-              </button>
-            ))}
-          </div>
-          <div className="catalogFilterControls">
-            <label className="searchBox">
-              <SearchIcon />
-              <span className="srOnly">Search products</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search shoes, shirts, blazers..."
-              />
-            </label>
-            <label className="sortSelectWrap">
-              <span className="srOnly">Sort products</span>
-              <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
-                <option value="featured">Sort: Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="discount_desc">Biggest Discount</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <div className="resultLine">
-          <span>Showing {visibleProducts.length} pieces</span>
-          <span>MRP inclusive of all taxes · Live pricing managed via Spring Admin</span>
-        </div>
-
-        {visibleProducts.length ? (
-          <div className="productGrid">
-            {visibleProducts.map((product) => (
-              <ProductCard product={product} key={product.id} />
+                <div>
+                  <Image
+                    src={product!.image}
+                    alt=""
+                    fill
+                    sizes="(max-width:600px) 45vw,20vw"
+                  />
+                </div>
+                <span>
+                  <strong>
+                    {category.name === "Men's Leather Shoes"
+                      ? "Leather shoes"
+                      : category.name}
+                  </strong>
+                  <ArrowIcon width={16} />
+                </span>
+                <small>
+                  {
+                    products.filter(
+                      (item) =>
+                        item.categorySlug === category.slug ||
+                        item.category === category.name,
+                    ).length
+                  }{" "}
+                  {products.filter(
+                    (item) =>
+                      item.categorySlug === category.slug ||
+                      item.category === category.name,
+                  ).length === 1
+                    ? "piece"
+                    : "pieces"}
+                </small>
+              </Link>
             ))}
           </div>
         ) : (
-          <div className="emptyState">
-            <p>No pieces match your filter.</p>
-            <button type="button" onClick={() => { setQuery(""); setCategory("All"); setSort("featured"); }}>
-              Reset collection
-            </button>
-          </div>
-        )}
-
-        {upcomingCategories.length > 0 && (
-          <div className="upcomingCategoriesBar">
-            <span>Expanding catalog (provisioned for 10 categories):</span>
-            <div>
-              {upcomingCategories.map((cat) => (
-                <em key={cat.slug}>{cat.name} (Soon)</em>
-              ))}
-            </div>
-          </div>
+          !unavailable && (
+            <p className={styles.empty}>
+              New pieces are on their way. Please check back soon.
+            </p>
+          )
         )}
       </section>
-
-      <section className="deliveryExperience" aria-labelledby="delivery-title">
-        <div className="deliveryStory">
-          <span className="eyebrow">Delivered with care · Across India</span>
-          <h2 id="delivery-title">From Yamuna Nagar<br />to <em>your doorstep.</em></h2>
-          <p>Every Luca Brasi order is quality-checked, carefully packed, and handed to a tracked courier partner. You can monitor all 6 dispatch milestones online.</p>
-          <div className="deliveryPromises">
-            <div><span>01</span><strong>24–48 hr</strong><small>Quality check and dispatch</small></div>
-            <div><span>02</span><strong>Tracked</strong><small>6-stage live order tracker</small></div>
-            <div><span>03</span><strong>Prepaid</strong><small>UPI QR, Google Pay &amp; Cards</small></div>
+      <section
+        className={styles.section + " " + styles.featured}
+        id="collection"
+        aria-labelledby="featured-title"
+      >
+        <div className={styles.sectionHead}>
+          <div>
+            <p className={styles.kicker}>CHOSEN WITH INTENTION</p>
+            <h2 id="featured-title">The signature edit.</h2>
+            <p>Good company for your everyday wardrobe.</p>
           </div>
+          <Link href="/shop">
+            Explore all pieces <ArrowIcon width={17} />
+          </Link>
         </div>
-        <div className="deliveryUtility">
-          <DeliveryChecker />
-          <div className="deliveryBands">
-            <div><span>North &amp; major metros</span><strong>2–5 days</strong></div>
-            <div><span>West &amp; Central India</span><strong>3–7 days</strong></div>
-            <div><span>South, East &amp; Northeast</span><strong>5–9 days</strong></div>
-            <div><span>Remote / island locations</span><strong>+2–4 days</strong></div>
+        {loading ? (
+          <div className={styles.loading} role="status">
+            Loading current pieces…
           </div>
-          <div className="deliveryFooterLinks">
-            <Link className="deliveryPolicyLink" href="/shipping">Pan-India shipping policy <span>→</span></Link>
-            <Link className="deliveryPolicyLink" href="/track-order">Track an existing order <span>→</span></Link>
+        ) : (
+          <div className={styles.productGrid}>
+            {products.slice(0, 4).map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
-        </div>
+        )}
       </section>
-
-      <section className="brandStatement">
-        <Image className="brandStatementMark" src="/brand/luca-brasi-monogram.svg" width={290} height={290} alt="" aria-hidden="true" />
-        <p>“Style is not the loudest thing in the room.<br />It is the thing the room remembers.”</p>
-        <span>Luca Brasi International · Yamuna Nagar, Haryana</span>
-        <div className="brandStatementLinks">
-          <Link href="/about">Our Philosophy &amp; Team →</Link>
-          <Link href="/become-a-distributor">Become a Luca Brasi Partner →</Link>
+      {blazer && (
+        <section className={styles.editorial}>
+          <div className={styles.editorialImage}>
+            <Image
+              src={blazer.image}
+              alt={blazer.name}
+              fill
+              sizes="(max-width:760px) 100vw,50vw"
+            />
+          </div>
+          <div className={styles.editorialCopy}>
+            <p className={styles.kicker}>THE ART OF GETTING DRESSED</p>
+            <h2>
+              A little structure.
+              <br />A lot of presence.
+            </h2>
+            <p>
+              From the first meeting to the last toast. Discover tailoring that
+              brings your look together.
+            </p>
+            <Link className={styles.navyButton} href="/shop?category=blazers">
+              Discover the blazers <ArrowIcon width={17} />
+            </Link>
+            <Link className={styles.textLink} href="/about">
+              Meet Luca Brasi International →
+            </Link>
+          </div>
+        </section>
+      )}
+      <section className={styles.help}>
+        <div>
+          <p className={styles.kicker}>LET’S FIND YOUR FIT</p>
+          <h2>A question before you choose?</h2>
+          <p>
+            For product guidance, sizing or an order update, speak with our
+            team.
+          </p>
         </div>
+        <Link href="/contact">
+          Get in touch <ArrowIcon width={18} />
+        </Link>
       </section>
-    </>
+    </div>
   );
 }

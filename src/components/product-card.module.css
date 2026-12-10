@@ -1,0 +1,203 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #e5e5e1;
+  border-radius: 8px;
+  overflow: hidden;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+  color: #15253d;
+}
+.card:hover {
+  border-color: #bcb7ab;
+  box-shadow: 0 8px 28px #13233b0b;
+}
+.image {
+  display: block;
+  position: relative;
+  aspect-ratio: 1/1.08;
+  background: #0a172c;
+  overflow: hidden;
+}
+.image img {
+  object-fit: cover;
+  transition: transform 0.45s;
+}
+.card:hover .image img {
+  transform: scale(1.035);
+}
+.badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #fffcf4;
+  color: #24344b;
+  padding: 5px 9px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  max-width: calc(100% - 24px);
+}
+.view {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: #ffffffec;
+  border-radius: 50%;
+  color: #15253d;
+}
+.info {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #747b83;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.rating {
+  white-space: nowrap;
+  color: #4c5767;
+}
+.rating > span {
+  color: #a88038;
+}
+.rating small {
+  font-size: 11px;
+  color: #747b83;
+}
+.card .info h3 {
+  font:
+    600 16px/1.45 var(--font-sans),
+    Arial,
+    sans-serif;
+  color: #17263c;
+  margin: 8px 0 12px;
+  min-height: 44px;
+}
+.price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  line-height: 1.4;
+}
+.price strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #15253d;
+  white-space: nowrap;
+}
+.price s {
+  font-size: 12px;
+  color: #7f858c;
+}
+.price > span {
+  font-size: 11px;
+  color: #38604c;
+}
+.variants {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  font-size: 11px;
+  color: #6c7684;
+}
+.variants > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.variants > div > span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  outline: 1px solid #c8cbd0;
+}
+.variants small {
+  margin-left: 3px;
+}
+.choose {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #ecece7;
+  padding-top: 13px;
+  min-height: 36px;
+  color: #21354f;
+  font-size: 12px;
+  font-weight: 600;
+}
+.card :focus-visible {
+  outline: 3px solid #ad8543;
+  outline-offset: -3px;
+}
+@media (max-width: 600px) {
+  .info {
+    padding: 12px;
+  }
+  .card .info h3 {
+    font-size: 14px;
+    min-height: 38px;
+  }
+  .price strong {
+    font-size: 15px;
+  }
+  .price {
+    gap: 5px;
+  }
+  .meta {
+    min-height: 34px;
+    font-size: 10px;
+  }
+  .rating {
+    font-size: 10px;
+  }
+  .badge {
+    top: 8px;
+    left: 8px;
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .view {
+    width: 27px;
+    height: 27px;
+    bottom: 8px;
+    right: 8px;
+  }
+  .variants {
+    margin: 13px 0;
+  }
+  .choose {
+    font-size: 11px;
+    min-height: 42px;
+  }
+  .price > span {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .image img {
+    transition: none;
+  }
+}
