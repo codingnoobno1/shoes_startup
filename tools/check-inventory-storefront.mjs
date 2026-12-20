@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const origin=process.env.STOREFRONT_TEST_ORIGIN||"http://localhost:13000";
+assert.ok(["localhost","127.0.0.1","[::1]"].includes(new URL(origin).hostname),"Writing browser checks require isolated staging through a loopback tunnel");
+const fixtures=JSON.parse(await fs.readFile(process.env.STORE_FIXTURE_REPORT||"../lucabrasi-backend/target/store-ui/report.json","utf8"));
+const own=fixtures.stores.find(store=>store.slug.startsWith("owned-"));
+const shared=fixtures.stores.find(store=>store.slug.startsWith("shared-"));
+async function json(url,options){const response=await fetch(origin+url,options);assert.ok(response.ok,`${url}: ${response.status}`);return response.json();}
+assert.equal((await json("/api/v1/health")).razorpayConfigured,false,"Staging must never use live payment credentials");
+const listing=(await json(`/api/v1/catalog/listings?store=${own.slug}`)).items[0];
+const sharedListing=(await json(`/api/v1/catalog/listings?store=${shared.slug}`)).items[0];
+const demo=(await json("/api/v1/catalog/listings?store=demo-northline")).items[0];
+assert.ok(listing&&sharedListing&&demo);
+const {chromium}=await import(pathToFileURL(path.resolve(process.env.PLAYWRIGHT_MODULE)).href);
+const browser=await chromium.launch({channel:"msedge",headless:true});
+const context=await browser.newContext({viewport:{width:1440,height:1000}});
+const errors=[];const blocked=[];
+await context.route("**/*",route=>{
+  const request=route.request();
+  if(!["GET","HEAD","OPTIONS"].includes(request.method())&&new URL(request.url()).origin!==origin){blocked.push(request.url());return route.abort();}
+  return route.continue();
+});
+const page=await context.newPage();page.on("pageerror",error=>errors.push(error.message));
+const output="../lucabrasi-backend/target/inventory-storefront";await fs.mkdir(output,{recursive:true});
+try{
+  await page.goto(origin+"/stores?q=Partner%20Denim");
+  await page.getByRole("heading",{name:listing.store.name,exact:true}).waitFor();
+  await page.goto(origin+`/shop?store=${own.slug}&category=${listing.product.categorySlug}&q=straight`);
+  await page.getByRole("heading",{name:listing.product.name,exact:true}).waitFor();
+  assert.ok((await page.getByLabel("Store",{exact:true}).inputValue())===own.slug);
+  await page.screenshot({path:output+"/store-type-search-desktop.png",fullPage:true});
+  await page.getByLabel("Store",{exact:true}).selectOption(shared.slug);
+  await page.getByRole("heading",{name:"No products match these filters.",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Clear all",exact:true}).click();
+  await page.getByLabel("Store",{exact:true}).selectOption(shared.slug);
+  await page.getByRole("heading",{name:sharedListing.product.name,exact:true}).waitFor();
+  await page.goBack();await page.goForward();
+  await page.getByRole("heading",{name:sharedListing.product.name,exact:true}).waitFor();
+  await page.goto(origin+`/product/${listing.product.slug}?listing=${listing.id}`);
+  await page.getByRole("heading",{name:listing.product.name,exact:true}).waitFor();
+  await page.getByRole("link",{name:listing.store.name,exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"34",exact:true}).isDisabled(),true,"Unstocked size must not be offered");
+  await page.getByRole("button",{name:"Add to Bag",exact:true}).click();
+  await page.goto(origin+`/product/${sharedListing.product.slug}?listing=${sharedListing.id}`);
+  await page.getByRole("link",{name:sharedListing.store.name,exact:true}).waitFor();
+  page.once("dialog",dialog=>dialog.dismiss());
+  await page.getByRole("button",{name:"Add to Bag",exact:true}).click();
+  const cart=await page.evaluate(()=>JSON.parse(localStorage.getItem("lbi-cart-v1")));
+  assert.equal(cart.length,1);assert.equal(cart[0].storeId,own.id);assert.ok(cart[0].variantId);
+  await page.goto(origin+"/checkout");
+  await page.locator('[name="name"]').fill("Staging Browser Buyer");
+  for(const [name,value] of Object.entries({email:"staging-buyer@example.test",phone:"9811000000",address:"1 Test Road",city:"Yamuna Nagar",state:"Haryana",pincode:"135001"})) await page.locator(`[name="${name}"]`).fill(value);
+  const before=await json(`/api/v1/catalog/listings/${listing.id}`);
+  const [response]=await Promise.all([page.waitForResponse(response=>new URL(response.url()).pathname==="/api/v1/orders"&&response.request().method()==="POST"),page.getByRole("button",{name:/Continue to pay/}).click()]);
+  assert.equal(response.status(),201);const order=await response.json();
+  assert.equal(order.inventoryState,"HELD");assert.equal(order.paymentConfigured,false);assert.ok(Date.parse(order.reservationExpiresAt)>Date.now());
+  const after=await json(`/api/v1/catalog/listings/${listing.id}`);
+  assert.equal(after.product.stockQuantity,before.product.stockQuantity-1);
+  await page.screenshot({path:output+"/checkout-held-inventory.png",fullPage:true});
+  await page.goto(origin+`/product/${demo.product.slug}?listing=${demo.id}`);
+  await page.getByRole("button",{name:"Sample only",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Sample only",exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole("button",{name:"Add to Bag",exact:true}).isDisabled(),true);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+`/stores/${own.slug}`);
+  await page.getByRole("heading",{name:listing.product.name,exact:true}).waitFor();
+  await page.screenshot({path:output+"/store-mobile.png",fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+  await page.getByRole("button",{name:/Filters/}).click();
+  await page.getByText("Product type",{exact:true}).waitFor();
+  assert.deepEqual(blocked,[],"No request may write to production or another origin");assert.deepEqual(errors,[]);
+  const report={passed:true,flows:["directory search","combined store/type/text search","URL back/forward","store context survives hydration","unstocked options disabled","cross-store replacement refused","variant identity preserved in cart","real checkout creates timed hold","available stock decreases by hold","synthetic products cannot be purchased","mobile store and filters"],orderCode:order.orderCode};
+  await fs.writeFile(output+"/report.json",JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+}catch(error){await page.screenshot({path:output+"/failure.png",fullPage:true});throw error;}
+finally{await browser.close();}
