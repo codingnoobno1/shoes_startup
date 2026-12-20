@@ -462,6 +462,8 @@ export function Checkout() {
                   Mobile number
                   <input
                     name="phone"
+                    key={customer?.id ?? "guest-phone"}
+                    defaultValue={customer?.phone ?? ""}
                     required
                     type="tel"
                     minLength={10}
@@ -488,6 +490,8 @@ export function Checkout() {
                   Street address
                   <textarea
                     name="address"
+                    key={customer?.id ?? "guest-address"}
+                    defaultValue={[customer?.address, customer?.landmark ? "Near " + customer.landmark : null].filter(Boolean).join(", ")}
                     required
                     minLength={5}
                     maxLength={500}
@@ -500,6 +504,8 @@ export function Checkout() {
                   City
                   <input
                     name="city"
+                    key={customer?.id ?? "guest-city"}
+                    defaultValue={customer?.city ?? ""}
                     required
                     maxLength={100}
                     autoComplete="address-level2"
@@ -510,6 +516,8 @@ export function Checkout() {
                   State
                   <input
                     name="state"
+                    key={customer?.id ?? "guest-state"}
+                    defaultValue={customer?.state ?? ""}
                     required
                     maxLength={100}
                     autoComplete="address-level1"
@@ -520,6 +528,8 @@ export function Checkout() {
                   PIN code
                   <input
                     name="pincode"
+                    key={customer?.id ?? "guest-pincode"}
+                    defaultValue={customer?.pincode ?? ""}
                     required
                     inputMode="numeric"
                     pattern="[1-9][0-9]{5}"

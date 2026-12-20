@@ -1,6 +1,10 @@
 import { getApiOrigin } from "@/lib/storefront-api";
 
-export type CustomerProfile = { id: number; email: string; fullName: string };
+export type CustomerProfile = {
+  id: number; email: string; fullName: string;
+  phone?: string | null; address?: string | null; city?: string | null;
+  state?: string | null; pincode?: string | null; landmark?: string | null;
+};
 export type CustomerOrder = {
   orderCode: string;
   createdAt: string;
@@ -12,6 +16,7 @@ export class CustomerApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
   ) {
     super(message);
   }
@@ -52,6 +57,7 @@ export async function customerRequest<T>(
         data.detail ||
         "We could not complete this request. Please try again.",
       response.status,
+      typeof data.code === "string" ? data.code : undefined,
     );
   return data as T;
 }
