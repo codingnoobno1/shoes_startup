@@ -40,6 +40,8 @@ jobs:
 
       - name: TypeScript typecheck
         run: npm run typecheck
+      - name: Verify store boundaries in the cart
+        run: npm run test:cart
 
       - name: Production standalone build
         env:

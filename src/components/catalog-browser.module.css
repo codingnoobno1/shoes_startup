@@ -468,3 +468,16 @@
     font-size: 12px;
   }
 }
+.size input {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #ccd3dd;
+  border-radius: 4px;
+  background: white;
+  color: #142d50;
+}
+.size > a {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+}

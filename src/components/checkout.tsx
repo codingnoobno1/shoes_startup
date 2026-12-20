@@ -8,19 +8,22 @@ import type { Product } from "@/data/catalog";
 import { clearCart, useCartItems } from "@/lib/cart-store";
 import { inr } from "@/lib/money";
 import {
-  fetchStorefrontCatalogState,
+  fetchProductDetail,
   getApiOrigin,
   validateDealerCoupon,
   type CouponValidationResponse,
 } from "@/lib/storefront-api";
 import styles from "./checkout.module.css";
 import { customerRequest, type CustomerProfile } from "@/lib/customer-api";
+import { fetchListingProduct } from "@/lib/store-catalog";
 
 type ProviderResult = {
   razorpay_payment_id: string;
   razorpay_signature: string;
 };
 type CreatedOrder = {
+  inventoryState?: string;
+  reservationExpiresAt?: string;
   error?: string;
   orderCode?: string;
   paymentConfigured?: boolean;
@@ -67,6 +70,8 @@ export function Checkout() {
   const params = useSearchParams();
   const cart = useCartItems();
   const buyNow = params.get("product");
+  const checkoutReferences = JSON.stringify(buyNow ? [{ slug: buyNow, listingId: params.get("listing") ? Number(params.get("listing")) : undefined }]
+    : cart.map(item => ({ slug: item.slug, listingId: item.listingId })));
   const [catalog, setCatalog] = useState<Product[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [policy, setPolicy] = useState({
@@ -81,6 +86,7 @@ export function Checkout() {
   const [message, setMessage] = useState("");
   const [orderCode, setOrderCode] = useState("");
   const [paid, setPaid] = useState(false);
+  const [needsStockReview, setNeedsStockReview] = useState(false);
   const [paying, setPaying] = useState(false);
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const attempt = useRef({ signature: "", key: "" });
@@ -88,12 +94,17 @@ export function Checkout() {
     let active = true;
     async function load() {
       try {
-        const [state, response, profile] = await Promise.all([
-          fetchStorefrontCatalogState(),
+        const [currentProducts, response, profile] = await Promise.all([
+          Promise.all((JSON.parse(checkoutReferences) as { slug: string; listingId?: number }[]).map(async ref => {
+            if (ref.listingId !== undefined && (!Number.isSafeInteger(ref.listingId) || ref.listingId < 1)) throw new Error("Invalid listing");
+            const product = ref.listingId ? await fetchListingProduct(ref.listingId) : (await fetchProductDetail(ref.slug)).product;
+            if (!product || product.slug !== ref.slug) throw new Error("Product unavailable");
+            return product;
+          })),
           fetch(`${getApiOrigin()}/api/v1/store/config`, { cache: "no-store" }),
           customerRequest<CustomerProfile>("/me").catch(() => null),
         ]);
-        if (state.serviceUnavailable || !response.ok)
+        if (!response.ok)
           throw new Error("Checkout unavailable");
         const settings = (await response.json()) as typeof policy;
         if (
@@ -104,7 +115,7 @@ export function Checkout() {
           throw new Error("Delivery unavailable");
         if (active) {
           setCustomer(profile);
-          setCatalog(state.products);
+          setCatalog(currentProducts);
           setPolicy(settings);
         }
       } catch {
@@ -118,7 +129,7 @@ export function Checkout() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [checkoutReferences]);
   const items = useMemo(() => {
     if (!catalog) return [];
     if (buyNow) {
@@ -127,6 +138,10 @@ export function Checkout() {
       return [
         {
           key: product.slug,
+          listingId: product.listingId,
+          variantId: product.variants?.find(variant => variant.size === (params.get("size") ?? product.sizes[0]) && variant.colour === (params.get("colour") ?? product.colours[0]?.name))?.id,
+          storeId: product.storeId ?? 1,
+          storeName: product.storeName ?? "Luca Brasi International",
           slug: product.slug,
           name: product.name,
           image: product.image,
@@ -141,7 +156,7 @@ export function Checkout() {
       ];
     }
     return cart.map((item) => {
-      const product = catalog.find((product) => product.slug === item.slug);
+      const product = catalog.find((product) => product.slug === item.slug && product.listingId === item.listingId);
       return {
         ...item,
         name: product?.name ?? item.name,
@@ -150,10 +165,12 @@ export function Checkout() {
       };
     });
   }, [buyNow, cart, catalog, params]);
-  const invalid = items.some((item) => {
-    const product = catalog?.find((product) => product.slug === item.slug);
+  const invalid = new Set(items.map(item => item.storeId ?? 1)).size > 1 || items.some((item) => {
+    const product = catalog?.find((product) => product.slug === item.slug && product.listingId === item.listingId);
     return (
       !product ||
+      product.demo ||
+      (product.variants !== undefined && !product.variants.some(variant => variant.size === item.size && variant.colour === item.colour && variant.available >= item.quantity && (!item.variantId || item.variantId === variant.id))) ||
       !product.sizes.includes(item.size) ||
       !product.colours.some((c) => c.name === item.colour) ||
       !Number.isInteger(item.quantity) ||
@@ -204,6 +221,8 @@ export function Checkout() {
       couponCode: appliedCoupon?.code ?? null,
       items: items.map((item) => ({
         productSlug: item.slug,
+        listingId: item.listingId,
+        variantId: item.variantId,
         size: item.size,
         colour: item.colour,
         quantity: item.quantity,
@@ -231,6 +250,7 @@ export function Checkout() {
           );
       }
       if (order.paymentStatus === "PAID") {
+        setNeedsStockReview(order.inventoryState === "RECOVERY_REQUIRED");
         setOrderCode(order.orderCode ?? "");
         setPaid(true);
         if (!buyNow) clearCart();
@@ -282,9 +302,11 @@ export function Checkout() {
             );
             const data = (await verified.json()) as {
               verified?: boolean;
+              inventoryState?: string;
               orderCode?: string;
             };
             if (verified.ok && data.verified === true) {
+              setNeedsStockReview(data.inventoryState === "RECOVERY_REQUIRED");
               setOrderCode(data.orderCode ?? order.orderCode ?? "");
               setPaid(true);
               if (!buyNow) clearCart();
@@ -339,7 +361,7 @@ export function Checkout() {
       <section className={styles.page}>
         <div className={`${styles.card} ${styles.empty}`}>
           <ShieldIcon />
-          <h1>Payment confirmed</h1>
+          <h1>{needsStockReview ? "Payment received — stock review pending" : "Payment confirmed"}</h1>
           <p>
             Thank you. Your order reference is <strong>{orderCode}</strong>.
           </p>

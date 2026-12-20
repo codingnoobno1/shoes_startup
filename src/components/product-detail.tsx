@@ -12,6 +12,7 @@ import { ProductReviews } from "@/components/product-reviews";
 import { ShareYourStyle } from "@/components/share-your-style";
 import { SizeGuideModal } from "@/components/size-guide-modal";
 import { addToCart, openCartDrawer } from "@/lib/cart-store";
+import { fetchListingDetail } from "@/lib/store-catalog";
 import { discountPercent, inr } from "@/lib/money";
 import { fetchProductDetail } from "@/lib/storefront-api";
 
@@ -28,22 +29,27 @@ export function ProductDetail({
   const [reviews, setReviews] = useState<ProductReview[]>(initialReviews ?? seedReviewsBySlug[initialProduct.slug] ?? []);
   const [related, setRelated] = useState<Product[]>(initialRelated ?? getRelatedProducts(initialProduct.slug));
   const [activeSlide, setActiveSlide] = useState(0);
-  const [size, setSize] = useState(initialProduct.sizes[0] ?? "M");
-  const [colour, setColour] = useState(initialProduct.colours[0]?.name ?? "Midnight");
+  const firstStockedVariant = initialProduct.variants?.find(variant => variant.available > 0);
+  const [size, setSize] = useState(firstStockedVariant?.size ?? initialProduct.sizes[0] ?? "");
+  const [colour, setColour] = useState(firstStockedVariant?.colour ?? initialProduct.colours[0]?.name ?? "");
   const [quantity, setQuantity] = useState(1);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
-    void fetchProductDetail(initialProduct.slug).then((data) => {
+    const request = initialProduct.listingId ? fetchListingDetail(initialProduct.listingId) : fetchProductDetail(initialProduct.slug);
+    void request.then((data) => {
       if (!active || !data.product) return;
       setProduct(data.product);
       if (data.reviews.length) setReviews(data.reviews);
       if (data.related.length) setRelated(data.related);
-    });
+    }).catch(() => { if (active) setNotice("Availability could not refresh. Checkout will verify current stock."); });
     return () => { active = false; };
-  }, [initialProduct.slug]);
+  }, [initialProduct.slug, initialProduct.listingId]);
+
+  const selectedVariant = product.variants?.find(variant => variant.size === size && variant.colour === colour);
+  const canPurchase = !product.demo && product.inventoryStatus !== "UNASSIGNED" && (product.variants === undefined ? product.stockQuantity !== 0 : Boolean(selectedVariant && selectedVariant.available >= quantity));
 
   const gallery = product.gallery?.length ? product.gallery : Array(5).fill(product.image);
   const hasVideo = Boolean(product.videoUrl);
@@ -55,12 +61,16 @@ export function ProductDetail({
 
   const checkoutHref = useMemo(
     () =>
-      `/checkout?product=${encodeURIComponent(product.slug)}&size=${encodeURIComponent(size)}&colour=${encodeURIComponent(colour)}&qty=${quantity}`,
-    [colour, product.slug, quantity, size],
+      `/checkout?product=${encodeURIComponent(product.slug)}&size=${encodeURIComponent(size)}&colour=${encodeURIComponent(colour)}&qty=${quantity}${product.listingId ? `&listing=${product.listingId}` : ""}`,
+    [colour, product.slug, product.listingId, quantity, size],
   );
 
   function handleAddToBag() {
-    addToCart(product, size, colour, quantity);
+    if (!canPurchase) return;
+    if (!addToCart(product, size, colour, quantity)) {
+      if (!window.confirm("Your bag contains products from another store. Replace it with this store’s products?")) return;
+      addToCart(product, size, colour, quantity, true);
+    }
     openCartDrawer();
   }
 
@@ -151,6 +161,8 @@ export function ProductDetail({
         <div className="productPurchase">
           <span className="eyebrow">{product.category} · {product.badge}</span>
           <h1>{product.name}</h1>
+          {product.demo && <p role="status">Sample product with synthetic inventory. This item is for browsing only.</p>}
+          {product.storeName && <p>Sold by <Link href={`/stores/${product.storeSlug}`}>{product.storeName}</Link></p>}
           <a className="detailRating" href="#reviews">
             ★ {product.rating} <span>({reviews.length} customer reviews)</span>
           </a>
@@ -194,6 +206,7 @@ export function ProductDetail({
                   type="button"
                   className={size === item ? "active" : ""}
                   onClick={() => setSize(item)}
+                  disabled={Boolean(product.variants) && !product.variants?.some(variant => variant.size === item && variant.colour === colour && variant.available > 0)}
                   aria-pressed={size === item}
                   key={item}
                 >
@@ -211,12 +224,12 @@ export function ProductDetail({
               <span>{quantity}</span>
               <button type="button" onClick={() => setQuantity((value) => Math.min(10, value + 1))} aria-label="Increase quantity">+</button>
             </div>
-            <button type="button" className="secondaryOutlineBtn addToBagBtn" onClick={handleAddToBag}>
+            <button type="button" className="secondaryOutlineBtn addToBagBtn" onClick={handleAddToBag} disabled={!canPurchase}>
               Add to Bag
             </button>
-            <Link className="primaryButton purchaseButton" href={checkoutHref}>
+            {canPurchase ? <Link className="primaryButton purchaseButton" href={checkoutHref}>
               Buy Now <ArrowIcon />
-            </Link>
+            </Link> : <button className="primaryButton purchaseButton" disabled>{product.demo ? "Sample only" : product.inventoryStatus === "UNASSIGNED" ? "Stock awaiting count" : "Out of stock"}</button>}
           </div>
 
           <div className="shareRow">

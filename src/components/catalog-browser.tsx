@@ -1,16 +1,23 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import type { CategoryDefinition, Product } from "@/data/catalog";
+import { fetchStorefrontCategories } from "@/lib/storefront-api";
+import {
+  fetchStores,
+  fetchStoreCategories,
+  searchStoreCatalog,
+  type CatalogPage,
+  type PublicStore,
+} from "@/lib/store-catalog";
 import { ProductCard } from "@/components/product-card";
 import {
   SearchIcon,
+  ArrowIcon,
   CloseIcon,
   FilterIcon,
-  ArrowIcon,
 } from "@/components/icons";
-import { useCatalog } from "@/lib/use-catalog";
-import { discountPercent } from "@/lib/money";
 import styles from "./catalog-browser.module.css";
 
 const budgets = [
@@ -19,136 +26,164 @@ const budgets = [
   { value: "3000-6000", label: "₹3,000 – ₹6,000" },
   { value: "over6000", label: "Above ₹6,000" },
 ];
-const sortModes = [
+const sorts = [
   { value: "featured", label: "Featured" },
   { value: "price_asc", label: "Price: low to high" },
   { value: "price_desc", label: "Price: high to low" },
-  { value: "discount_desc", label: "Biggest saving" },
 ];
-export function CatalogBrowser() {
-  const { products, categories, loading, unavailable, retry } = useCatalog();
-  const pathname = usePathname(),
-    params = useSearchParams();
-  const [filtersOpen, setFiltersOpen] = useState(false);
+export function CatalogBrowser({
+  storeSlug,
+  storeName,
+  description,
+}: {
+  storeSlug?: string;
+  storeName?: string;
+  description?: string;
+}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
   const query = (params.get("q") ?? "").slice(0, 100).trim();
+  const store = storeSlug ?? params.get("store") ?? "";
   const category = params.get("category") ?? "";
-  const price = budgets.some((item) => item.value === params.get("price"))
-    ? (params.get("price") ?? "")
-    : "";
+  const price = params.get("price") ?? "";
   const size = params.get("size") ?? "";
-  const inStock = params.get("stock") === "in";
-  const sort = sortModes.some((item) => item.value === params.get("sort"))
-    ? (params.get("sort") ?? "featured")
+  const stock = params.get("stock") === "in";
+  const sort = sorts.some((item) => item.value === params.get("sort"))
+    ? params.get("sort")!
     : "featured";
-  const sizes = useMemo(
-    () =>
-      Array.from(new Set(products.flatMap((product) => product.sizes))).sort(
-        new Intl.Collator("en", { numeric: true }).compare,
-      ),
-    [products],
+  const page = Math.floor(
+    Math.min(10000, Math.max(0, (Number(params.get("page")) || 1) - 1)),
   );
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [state, setState] = useState<{
+    data: CatalogPage<Product> | null;
+    stores: PublicStore[];
+    categories: CategoryDefinition[];
+    loading: boolean;
+    error: boolean;
+  }>({ data: null, stores: [], categories: [], loading: true, error: false });
+  const request = new URLSearchParams({
+    store,
+    category,
+    q: query,
+    sort,
+    page: String(page),
+    size: "12",
+    sizeOption: size,
+  });
+  if (stock) request.set("stock", "in");
+  if (price === "under3000") request.set("maxPrice", "2999");
+  if (price === "3000-6000") {
+    request.set("minPrice", "3000");
+    request.set("maxPrice", "6000");
+  }
+  if (price === "over6000") request.set("minPrice", "6001");
+  const requestKey = request.toString();
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      searchStoreCatalog(new URLSearchParams(requestKey)),
+      fetchStores(),
+      store ? fetchStoreCategories(store) : fetchStorefrontCategories(),
+    ])
+      .then(([data, stores, categories]) => {
+        if (active)
+          setState({
+            data,
+            stores: stores.items,
+            categories,
+            loading: false,
+            error: false,
+          });
+      })
+      .catch(() => {
+        if (active)
+          setState({
+            data: null,
+            stores: [],
+            categories: [],
+            loading: false,
+            error: true,
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestKey, version, store]);
   function update(values: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
-    next.delete("page");
-    for (const [key, value] of Object.entries(values))
+    if (!("page" in values)) next.delete("page");
+    for (const [key, value] of Object.entries(values)) {
       if (value) next.set(key, value);
       else next.delete(key);
+    }
+    setState((state) => ({ ...state, loading: true }));
+    setVersion((v) => v + 1);
     window.history.pushState(
       null,
       "",
-      pathname + (next.size ? "?" + next.toString() : ""),
+      pathname + (next.size ? "?" + next : ""),
     );
   }
   function clear() {
+    setState((state) => ({ ...state, loading: true }));
+    setVersion((v) => v + 1);
     window.history.pushState(null, "", pathname);
   }
-  const filtered = useMemo(() => {
-    const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    const selected = products.filter((product) => {
-      const haystack = [
-        product.name,
-        product.category,
-        product.description,
-        product.material,
-        product.id,
-        product.colours.map((colour) => colour.name).join(" "),
-        "sizes " + product.sizes.join(" "),
-      ]
-        .join(" ")
-        .toLocaleLowerCase();
-      return (
-        (!category ||
-          product.categorySlug === category ||
-          product.category.toLocaleLowerCase() ===
-            category.toLocaleLowerCase()) &&
-        terms.every((term) => haystack.includes(term)) &&
-        (!size || product.sizes.includes(size)) &&
-        (!inStock || product.stockQuantity !== 0) &&
-        (price !== "under3000" || product.price < 3000) &&
-        (price !== "3000-6000" ||
-          (product.price >= 3000 && product.price <= 6000)) &&
-        (price !== "over6000" || product.price > 6000)
-      );
-    });
-    if (sort === "price_asc") return selected.sort((a, b) => a.price - b.price);
-    if (sort === "price_desc")
-      return selected.sort((a, b) => b.price - a.price);
-    if (sort === "discount_desc")
-      return selected.sort(
-        (a, b) =>
-          discountPercent(b.mrp, b.price) - discountPercent(a.mrp, a.price),
-      );
-    return selected;
-  }, [products, query, category, size, inStock, price, sort]);
-  const page = Math.min(
-    Math.max(1, Math.floor(Number(params.get("page"))) || 1),
-    Math.max(1, Math.ceil(filtered.length / 12)),
-  );
-  const shown = filtered.slice((page - 1) * 12, page * 12);
-  const activeCategory = categories.find(
-    (item) =>
-      item.slug === category ||
-      item.name.toLowerCase() === category.toLowerCase(),
-  );
-  const title = query
-    ? `Results for “${query}”`
-    : (activeCategory?.name ??
-      (pathname === "/search" ? "Find your next piece." : "The collection."));
-  const activeCount = [category, price, size, inStock ? "in" : ""].filter(
-    Boolean,
-  ).length;
   const chips = [
-    ...(query ? [{ key: "q", label: `Search: ${query}` }] : []),
+    ...(query ? [{ key: "q", label: query }] : []),
+    ...(!storeSlug && store
+      ? [
+          {
+            key: "store",
+            label: state.stores.find((s) => s.slug === store)?.name ?? store,
+          },
+        ]
+      : []),
     ...(category
-      ? [{ key: "category", label: activeCategory?.name ?? category }]
+      ? [
+          {
+            key: "category",
+            label:
+              state.categories.find((c) => c.slug === category)?.name ??
+              category,
+          },
+        ]
       : []),
     ...(price
       ? [
           {
             key: "price",
-            label: budgets.find((item) => item.value === price)!.label,
+            label: budgets.find((b) => b.value === price)?.label ?? price,
           },
         ]
       : []),
     ...(size ? [{ key: "size", label: "Size " + size }] : []),
-    ...(inStock ? [{ key: "stock", label: "In stock" }] : []),
+    ...(stock ? [{ key: "stock", label: "In stock" }] : []),
   ];
+  const { data, loading, error } = state;
   return (
     <div className={styles.page}>
       <div className={styles.container}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <Link href="/">Home</Link>
           <span>/</span>
-          <span>{pathname === "/search" ? "Search" : "Shop"}</span>
+          <Link href="/stores">Stores</Link>
+          <span>/</span>
+          <span>{storeName ?? "Shop"}</span>
         </nav>
         <header className={styles.heading}>
           <p className={styles.kicker}>
-            {query ? "A CLOSER LOOK" : "FOOTWEAR & MENSWEAR"}
+            {storeName ? "THE STORE COLLECTION" : "STORES & PRODUCT TYPES"}
           </p>
-          <h1>{title}</h1>
+          <h1>
+            {storeName ??
+              (query ? `Results for “${query}”` : "Find your next favourite.")}
+          </h1>
           <p>
-            Find the pieces that feel like you. Explore, refine, make them
-            yours.
+            {description ||
+              "Shop by store, explore a product type, or combine both to find your fit."}
           </p>
         </header>
         <form
@@ -156,8 +191,11 @@ export function CatalogBrowser() {
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            update({ q: String(data.get("q") ?? "").trim() });
+            update({
+              q: String(
+                new FormData(event.currentTarget).get("q") ?? "",
+              ).trim(),
+            });
           }}
         >
           <SearchIcon />
@@ -169,9 +207,13 @@ export function CatalogBrowser() {
             name="q"
             key={query}
             defaultValue={query}
-            type="search"
             maxLength={100}
-            placeholder="Try a product, colour or collection…"
+            type="search"
+            placeholder={
+              storeName
+                ? `Search ${storeName}…`
+                : "Search shirts, jeans, shoes…"
+            }
           />
           <button type="submit">
             Search <ArrowIcon width={17} />
@@ -185,7 +227,7 @@ export function CatalogBrowser() {
             onClick={() => setFiltersOpen(!filtersOpen)}
           >
             <FilterIcon width={17} />
-            Filters{activeCount > 0 ? ` (${activeCount})` : ""}
+            Filters ({chips.length})
           </button>
         </div>
         <div className={styles.layout}>
@@ -196,23 +238,31 @@ export function CatalogBrowser() {
           >
             <div className={styles.filterHeading}>
               <h2>Refine your selection</h2>
-              {activeCount > 0 && (
-                <button
-                  onClick={() =>
-                    update({
-                      category: null,
-                      price: null,
-                      size: null,
-                      stock: null,
-                    })
-                  }
-                >
-                  Reset
-                </button>
-              )}
+              {chips.length > 0 && <button onClick={clear}>Reset</button>}
             </div>
-            <fieldset disabled={loading || unavailable}>
-              <legend>Collection</legend>
+            {!storeSlug && (
+              <div className={styles.size}>
+                <label htmlFor="catalog-store">Store</label>
+                <select
+                  id="catalog-store"
+                  value={store}
+                  onChange={(event) => update({ store: event.target.value })}
+                >
+                  <option value="">All stores</option>
+                  {store && !state.stores.some((s) => s.slug === store) && (
+                    <option value={store}>{store}</option>
+                  )}
+                  {state.stores.map((s) => (
+                    <option key={s.id} value={s.slug}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <Link href="/stores">Browse the store directory →</Link>
+              </div>
+            )}
+            <fieldset>
+              <legend>Product type</legend>
               <label>
                 <input
                   type="radio"
@@ -220,104 +270,91 @@ export function CatalogBrowser() {
                   checked={!category}
                   onChange={() => update({ category: null })}
                 />
-                <span>All pieces</span>
-                <small>{products.length}</small>
+                <span>All types</span>
               </label>
-              {categories.map((item) => (
-                <label key={item.slug}>
+              {state.categories.map((c) => (
+                <label key={c.slug}>
                   <input
                     type="radio"
                     name="category"
-                    checked={category === item.slug || category === item.name}
-                    onChange={() => update({ category: item.slug })}
+                    checked={category === c.slug}
+                    onChange={() => update({ category: c.slug })}
                   />
-                  <span>
-                    {item.name === "Men's Leather Shoes"
-                      ? "Leather shoes"
-                      : item.name}
-                  </span>
-                  <small>
-                    {
-                      products.filter(
-                        (product) =>
-                          product.categorySlug === item.slug ||
-                          product.category === item.name,
-                      ).length
-                    }
-                  </small>
+                  <span>{c.name}</span>
                 </label>
               ))}
             </fieldset>
-            <fieldset disabled={loading || unavailable}>
+            <fieldset>
               <legend>Price</legend>
-              {budgets.map((item) => (
-                <label key={item.value}>
+              {budgets.map((b) => (
+                <label key={b.value}>
                   <input
                     type="radio"
                     name="price"
-                    checked={price === item.value}
-                    onChange={() => update({ price: item.value })}
+                    checked={price === b.value}
+                    onChange={() => update({ price: b.value })}
                   />
-                  <span>{item.label}</span>
+                  <span>{b.label}</span>
                 </label>
               ))}
             </fieldset>
             <div className={styles.size}>
               <label htmlFor="catalog-size">Size</label>
-              <select
+              <input
                 id="catalog-size"
-                value={size}
-                onChange={(event) => update({ size: event.target.value })}
-                disabled={loading || unavailable}
-              >
-                <option value="">All sizes</option>
-                {sizes.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
+                key={size}
+                defaultValue={size}
+                maxLength={30}
+                placeholder="e.g. M, 32 or 9"
+                onBlur={(event) => {
+                  if (event.target.value !== size)
+                    update({ size: event.target.value.trim() });
+                }}
+              />
             </div>
             <label className={styles.stock}>
               <input
                 type="checkbox"
-                checked={inStock}
+                checked={stock}
                 onChange={(event) =>
                   update({ stock: event.target.checked ? "in" : null })
                 }
-                disabled={loading || unavailable}
               />
               In stock only
             </label>
             <div className={styles.assistance}>
-              <strong>A little guidance?</strong>
-              <p>Our team can help with sizes, products and your next order.</p>
+              <strong>Shopping from one store</strong>
+              <p>
+                Your bag stays with one store so its stock, delivery and order
+                updates stay together.
+              </p>
               <Link href="/contact">
-                Speak with us <ArrowIcon width={15} />
+                Need a hand? <ArrowIcon width={15} />
               </Link>
             </div>
           </aside>
-          <section className={styles.results} aria-label="Product results">
+          <section
+            className={styles.results}
+            aria-label="Product results"
+            aria-busy={loading}
+          >
             <div className={styles.controls}>
               <p role="status">
                 {loading
-                  ? "Loading pieces…"
-                  : unavailable
+                  ? "Loading products…"
+                  : error
                     ? "Collection unavailable"
-                    : filtered.length === 0
-                      ? "0 pieces"
-                      : `${(page - 1) * 12 + 1}–${Math.min(page * 12, filtered.length)} of ${filtered.length} pieces`}
+                    : `${data?.total ?? 0} products`}
               </p>
               <label>
                 <span className="srOnly">Sort products</span>
                 <select
                   value={sort}
                   onChange={(event) => update({ sort: event.target.value })}
-                  disabled={loading || unavailable}
                 >
-                  {sortModes.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
+                  {sorts.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
                     </option>
                   ))}
                 </select>
@@ -328,7 +365,7 @@ export function CatalogBrowser() {
                 {chips.map((chip) => (
                   <button
                     key={chip.key}
-                    aria-label={"Remove " + chip.label}
+                    aria-label={`Remove ${chip.label}`}
                     onClick={() => update({ [chip.key]: null })}
                   >
                     {chip.label}
@@ -342,49 +379,53 @@ export function CatalogBrowser() {
             )}
             {loading ? (
               <div className={styles.grid} aria-label="Loading products">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <div className={styles.skeleton} key={index} />
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div className={styles.skeleton} key={i} />
                 ))}
               </div>
-            ) : unavailable ? (
+            ) : error ? (
               <div className={styles.empty} role="alert">
-                <SearchIcon width={30} height={30} />
                 <h2>The collection is taking a moment.</h2>
-                <p>
-                  We couldn’t load current products. Please try again shortly.
-                </p>
-                <button onClick={retry}>Try again</button>
+                <p>We couldn’t load the current products. Please try again.</p>
+                <button
+                  onClick={() => {
+                    setState((s) => ({ ...s, loading: true }));
+                    setVersion((v) => v + 1);
+                  }}
+                >
+                  Try again
+                </button>
               </div>
-            ) : shown.length > 0 ? (
+            ) : data?.items.length ? (
               <div className={styles.grid}>
-                {shown.map((product) => (
+                {data.items.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
               </div>
             ) : (
               <div className={styles.empty}>
                 <SearchIcon width={30} height={30} />
-                <h2>Nothing quite matches yet.</h2>
-                <p>Try another search or remove a filter to see more pieces.</p>
-                <button onClick={clear}>Explore all pieces</button>
+                <h2>No products match these filters.</h2>
+                <p>Try another product type, store or search term.</p>
+                <button onClick={clear}>Clear filters</button>
               </div>
             )}
-            {!loading && !unavailable && filtered.length > 12 && (
+            {data && data.pages > 1 && (
               <nav className={styles.pagination} aria-label="Product pages">
                 <button
-                  disabled={page === 1}
-                  onClick={() => update({ page: String(page - 1) })}
+                  disabled={data.page === 0}
+                  onClick={() => update({ page: String(data.page) })}
                 >
-                  ← Previous
+                  Previous
                 </button>
                 <span>
-                  Page {page} of {Math.ceil(filtered.length / 12)}
+                  Page {data.page + 1} of {data.pages}
                 </span>
                 <button
-                  disabled={page * 12 >= filtered.length}
-                  onClick={() => update({ page: String(page + 1) })}
+                  disabled={data.page + 1 >= data.pages}
+                  onClick={() => update({ page: String(data.page + 2) })}
                 >
-                  Next →
+                  Next
                 </button>
               </nav>
             )}

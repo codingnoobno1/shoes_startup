@@ -35,6 +35,8 @@ jobs:
 
       - name: Type-check
         run: npm run typecheck
+      - name: Verify store boundaries in the cart
+        run: npm run test:cart
 
       - name: Production build
         run: npm run build

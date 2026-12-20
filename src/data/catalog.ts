@@ -35,6 +35,13 @@ export type ProductReview = {
 };
 
 export type Product = {
+  variants?: { id: number; sku: string; size: string; colour: string; available: number }[];
+  inventoryStatus?: string;
+  demo?: boolean;
+  listingId?: number;
+  storeId?: number;
+  storeSlug?: string;
+  storeName?: string;
   id: string;
   slug: string;
   name: string;

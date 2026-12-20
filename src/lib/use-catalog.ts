@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { fetchStorefrontCatalogState } from "@/lib/storefront-api";
+import { fetchStorefrontCatalogState, fetchStorefrontCategories, shouldUseBackend } from "@/lib/storefront-api";
+import { searchStoreCatalog } from "@/lib/store-catalog";
 import type { Product, CategoryDefinition } from "@/data/catalog";
 export function useCatalog() {
   const [state, setState] = useState<{
@@ -12,7 +13,11 @@ export function useCatalog() {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let active = true;
-    fetchStorefrontCatalogState().then((result) => {
+    const request = shouldUseBackend() ? Promise.all([
+      searchStoreCatalog(new URLSearchParams({ size: "24", sort: "featured" })), fetchStorefrontCategories(),
+    ]).then(([page, categories]) => ({ products: page.items, categories, serviceUnavailable: false }))
+      : fetchStorefrontCatalogState();
+    request.then((result) => {
       if (active)
         setState({
           products: result.products,
@@ -20,7 +25,7 @@ export function useCatalog() {
           loading: false,
           unavailable: result.serviceUnavailable,
         });
-    });
+    }).catch(() => { if (active) setState({ products: [], categories: [], loading: false, unavailable: true }); });
     return () => {
       active = false;
     };

@@ -9,6 +9,7 @@ import {
   PackageIcon,
 } from "@/components/icons";
 import { ProductCard } from "@/components/product-card";
+import { StoreSelect } from "@/components/store-select";
 import { useCatalog } from "@/lib/use-catalog";
 import { inr } from "@/lib/money";
 import styles from "./storefront.module.css";
@@ -68,7 +69,7 @@ export function Shop() {
           {signature && (
             <Link
               className={styles.heroCaption}
-              href={"/product/" + signature.slug}
+              href={"/product/" + signature.slug + (signature.listingId ? `?listing=${signature.listingId}` : "")}
             >
               <span>
                 <small>IN FOCUS</small>
@@ -80,6 +81,44 @@ export function Shop() {
             </Link>
           )}
         </div>
+      </section>
+      <section className={styles.section} aria-label="Find products and stores">
+        <div className={styles.sectionHead}>
+          <div>
+            <p className={styles.kicker}>SHOP YOUR WAY</p>
+            <h2>A store. A style. Your next find.</h2>
+          </div>
+          <Link href="/stores">
+            Browse stores <ArrowIcon width={17} />
+          </Link>
+        </div>
+        <form action="/shop" role="search" className={styles.discoverySearch}>
+          <label className="srOnly" htmlFor="home-product-search">
+            Search products
+          </label>
+          <input
+            id="home-product-search"
+            name="q"
+            type="search"
+            maxLength={100}
+            placeholder="Search shirts, jeans, shoes…"
+          />
+          <StoreSelect />
+          <label className="srOnly" htmlFor="home-product-type">
+            Product type
+          </label>
+          <select id="home-product-type" name="category">
+            <option value="">All product types</option>
+            {categories.map((category) => (
+              <option key={category.slug} value={category.slug}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+          <button className={styles.navyButton} type="submit">
+            Find products <ArrowIcon width={17} />
+          </button>
+        </form>
       </section>
       <div className={styles.services} aria-label="Shopping with Luca Brasi">
         <Link href="/shipping">

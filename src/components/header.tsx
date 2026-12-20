@@ -133,6 +133,7 @@ export function Header() {
       </header>
       <div className={styles.navigation}>
         <nav aria-label="Collections">
+          <Link href="/stores" aria-current={pathname.startsWith("/stores") ? "page" : undefined}>Stores</Link>
           <Link
             href="/shop"
             aria-current={pathname === "/shop" ? "page" : undefined}
@@ -156,6 +157,7 @@ export function Header() {
           className={styles.mobileNav}
           aria-label="Mobile navigation"
         >
+          <Link href="/stores" onClick={closeMenu}>Browse stores</Link>
           <Link href="/shop" onClick={closeMenu}>
             Shop all collections
           </Link>

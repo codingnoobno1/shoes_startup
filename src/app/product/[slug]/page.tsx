@@ -4,8 +4,9 @@ import { ProductDetail } from "@/components/product-detail";
 import { products } from "@/data/catalog";
 import { discountPercent, inr } from "@/lib/money";
 import { fetchProductDetail } from "@/lib/storefront-api";
+import { fetchListingDetail, ListingNotFoundError } from "@/lib/store-catalog";
 
-type ProductPageProps = { params: Promise<{ slug: string }> };
+type ProductPageProps = { params: Promise<{ slug: string }>; searchParams: Promise<{ listing?: string }> };
 
 export const dynamicParams = true;
 export const revalidate = 60;
@@ -14,10 +15,11 @@ export function generateStaticParams() {
   return products.map((product) => ({ slug: product.slug }));
 }
 
-export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const { product } = await fetchProductDetail(slug);
-  if (!product) return {};
+  const { listing } = await searchParams;
+  const { product } = listing && /^[1-9][0-9]*$/.test(listing) ? await fetchListingDetail(Number(listing)).catch(error => { if (error instanceof ListingNotFoundError) return { product: null }; throw error; }) : await fetchProductDetail(slug);
+  if (!product || product.slug !== slug) return {};
   const off = discountPercent(product.mrp, product.price);
   const shareTitle = `${product.name} — ${inr.format(product.price)} (${off}% Off)`;
   return {
@@ -37,8 +39,15 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   };
 }
 
-export default async function ProductPage({ params }: ProductPageProps) {
+export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const { slug } = await params;
+  const { listing } = await searchParams;
+  if (listing) {
+    if (!/^[1-9][0-9]*$/.test(listing)) notFound();
+    const selected = await fetchListingDetail(Number(listing)).catch(error => { if (error instanceof ListingNotFoundError) notFound(); throw error; });
+    if (selected.product.slug !== slug) notFound();
+    return <ProductDetail product={selected.product} initialReviews={selected.reviews} initialRelated={selected.related} />;
+  }
   const { product, reviews, related } = await fetchProductDetail(slug);
   if (!product) notFound();
   return (

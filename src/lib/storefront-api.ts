@@ -128,6 +128,9 @@ export function resolveMediaUrl(url: string | null | undefined): string {
 }
 
 type BackendProduct = {
+  variants?: Product["variants"];
+  inventoryStatus?: string;
+  demo?: boolean;
   id: number | string;
   skuCode?: string;
   slug: string;
@@ -152,12 +155,15 @@ type BackendProduct = {
   reviewCount?: number;
 };
 
-function mapProduct(raw: BackendProduct): Product {
+export function mapProduct(raw: BackendProduct): Product {
   const primary = resolveMediaUrl(raw.image);
   const gallery = (raw.gallery && raw.gallery.length ? raw.gallery : Array(5).fill(raw.image)).map(resolveMediaUrl);
   return {
     id: raw.skuCode ?? String(raw.id),
     slug: raw.slug,
+    variants: raw.variants ?? [],
+    inventoryStatus: raw.inventoryStatus ?? "UNASSIGNED",
+    demo: raw.demo ?? false,
     name: raw.name,
     category: raw.category,
     categorySlug: raw.categorySlug,
@@ -168,13 +174,13 @@ function mapProduct(raw: BackendProduct): Product {
     image: primary,
     gallery,
     videoUrl: raw.videoUrl ? resolveMediaUrl(raw.videoUrl) : null,
-    sizes: raw.sizes?.length ? raw.sizes : ["M", "L", "XL"],
-    colours: raw.colours?.length ? raw.colours : [{ name: "Midnight", hex: "#07162F" }],
+    sizes: raw.sizes ?? [],
+    colours: raw.colours ?? [],
     specifications: raw.specifications ?? [],
     badge: raw.badge || "Featured",
     rating: raw.rating ?? 4.7,
     reviewCount: raw.reviewCount ?? 0,
-    stockQuantity: raw.stockQuantity ?? 25,
+    stockQuantity: raw.stockQuantity ?? 0,
     material: raw.material ?? "",
     care: raw.care ?? "",
   };
@@ -233,8 +239,10 @@ export async function fetchStorefrontProducts(): Promise<Product[]> {
 }
 
 export async function fetchStorefrontCategories(): Promise<CategoryDefinition[]> {
-  const state = await fetchStorefrontCatalogState();
-  return state.categories;
+  if (!shouldUseBackend()) return categoryDefinitions.filter(category => category.active);
+  const response = await fetch(`${getApiOrigin()}/api/v1/categories`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Product types could not be loaded.");
+  return response.json();
 }
 
 export async function fetchProductDetail(slug: string): Promise<{
@@ -262,11 +270,11 @@ export async function fetchProductDetail(slug: string): Promise<{
       if (res.status === 404) {
         return { product: null, reviews: [], related: [], serviceUnavailable: false };
       }
-      if (IS_STRICT_BACKEND && typeof window !== "undefined") {
+      if (IS_STRICT_BACKEND) {
         return { product: null, reviews: [], related: [], serviceUnavailable: true };
       }
     } catch {
-      if (IS_STRICT_BACKEND && typeof window !== "undefined") {
+      if (IS_STRICT_BACKEND) {
         return { product: null, reviews: [], related: [], serviceUnavailable: true };
       }
     }

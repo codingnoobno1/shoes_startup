@@ -8,7 +8,7 @@ import styles from "./product-card.module.css";
 
 export function ProductCard({ product }: { product: Product }) {
   const discount = discountPercent(product.mrp, product.price);
-  const href = "/product/" + encodeURIComponent(product.slug);
+  const href = "/product/" + encodeURIComponent(product.slug) + (product.listingId ? `?listing=${product.listingId}` : "");
   return (
     <article className={styles.card} data-product-price={product.price}>
       <Link
@@ -22,7 +22,7 @@ export function ProductCard({ product }: { product: Product }) {
           fill
           sizes="(max-width:600px) 50vw,(max-width:1000px) 33vw,25vw"
         />
-        {product.stockQuantity === 0 ? (
+        {product.demo ? <span className={styles.badge}>Sample product</span> : product.stockQuantity === 0 ? (
           <span className={styles.badge}>Sold out</span>
         ) : (
           product.badge && <span className={styles.badge}>{product.badge}</span>
@@ -32,6 +32,7 @@ export function ProductCard({ product }: { product: Product }) {
         </span>
       </Link>
       <div className={styles.info}>
+        {product.storeName && <Link href={`/stores/${product.storeSlug}`}>Sold by {product.storeName}</Link>}
         <div className={styles.meta}>
           <span>{product.category}</span>
           {product.reviewCount > 0 && (

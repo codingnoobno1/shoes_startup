@@ -4,6 +4,10 @@ import { useSyncExternalStore } from "react";
 import type { Product } from "@/data/catalog";
 
 export type CartItem = {
+  variantId?: number;
+  listingId?: number;
+  storeId?: number;
+  storeName?: string;
   key: string;
   productId: string;
   slug: string;
@@ -65,9 +69,12 @@ export function useCartCount(): number {
   return items.reduce((sum, item) => sum + item.quantity, 0);
 }
 
-export function addToCart(product: Product, size: string, colour: string, quantity = 1) {
-  const current = readCartSnapshot();
-  const key = `${product.slug}::${size}::${colour}`;
+export function addToCart(product: Product, size: string, colour: string, quantity = 1, replaceStore = false): boolean {
+  const previous = readCartSnapshot();
+  const differentStore = previous.some(item => (item.storeId ?? 1) !== (product.storeId ?? 1));
+  if (differentStore && !replaceStore) return false;
+  const current = differentStore ? [] : previous;
+  const key = `${product.listingId ?? product.slug}::${size}::${colour}`;
   const existing = current.find((item) => item.key === key);
   const next = existing
     ? current.map((item) =>
@@ -79,6 +86,10 @@ export function addToCart(product: Product, size: string, colour: string, quanti
         ...current,
         {
           key,
+          listingId: product.listingId,
+          variantId: product.variants?.find(variant => variant.size === size && variant.colour === colour)?.id,
+          storeId: product.storeId ?? 1,
+          storeName: product.storeName ?? "Luca Brasi International",
           productId: product.id,
           slug: product.slug,
           name: product.name,
@@ -91,6 +102,7 @@ export function addToCart(product: Product, size: string, colour: string, quanti
         },
       ];
   writeCart(next);
+  return true;
 }
 
 export function updateCartQuantity(key: string, quantity: number) {
