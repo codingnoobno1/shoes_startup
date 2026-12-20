@@ -91,6 +91,7 @@ try {
   await page.getByRole('heading',{name:'Welcome, First Time Signin Buyer',exact:true}).waitFor();
   assert.equal((await sink()).length,mailCount,'Completing a verified sign-in must not send another code');
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await page.getByRole('heading',{name:'Sign in to Luca Brasi',exact:true}).waitFor();
   await page.goto(origin+'/account/create');await page.setViewportSize({width:390,height:844});
   await page.getByRole('heading',{name:'Create your account',exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
