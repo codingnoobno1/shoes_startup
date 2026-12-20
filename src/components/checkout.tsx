@@ -491,7 +491,7 @@ export function Checkout() {
                   <textarea
                     name="address"
                     key={customer?.id ?? "guest-address"}
-                    defaultValue={[customer?.address, customer?.landmark ? "Near " + customer.landmark : null].filter(Boolean).join(", ")}
+                    defaultValue={[customer?.address, customer?.landmark ? "Near " + customer.landmark : null].filter(Boolean).join(", ").slice(0, 500)}
                     required
                     minLength={5}
                     maxLength={500}

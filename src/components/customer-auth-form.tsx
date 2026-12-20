@@ -107,7 +107,9 @@ export function CustomerAuthForm({ initialMode, enabled, checkoutReturn, onAuthe
               {field("confirmPassword", "Confirm password", { type: passwordType, maxLength: 72, autoComplete: "new-password" })}
             </div><p id="password-hint" className={styles.fieldHint}>Use at least 12 characters. A longer, memorable phrase works well.</p>{showPasswordToggle}</fieldset>
             <fieldset className={styles.formSection}><legend>Delivery address</legend>
-              {field("address", "Address", { minLength: 8, maxLength: 500, autoComplete: "street-address", placeholder: "House / flat, building, street and area" })}
+              <label>Address<textarea name="address" required minLength={8} maxLength={500} rows={2} autoComplete="street-address"
+                placeholder="House / flat, building, street and area" value={details.address}
+                onChange={event => setDetails(current => ({ ...current, address: event.target.value }))} /></label>
               <div className={styles.formColumns}>
                 {field("city", "City", { minLength: 2, maxLength: 80, autoComplete: "address-level2" })}
                 {field("state", "State", { minLength: 2, maxLength: 80, autoComplete: "address-level1" })}

@@ -213,7 +213,8 @@
   font-size: 13px;
   font-weight: 600;
 }
-.page .card input {
+.page .card input,
+.page .card textarea {
   background: #fff;
   color: #17243b;
   border: 1px solid #cdd6e3;
@@ -227,7 +228,11 @@
     Arial,
     sans-serif;
 }
-.page .card input:focus {
+.page .card textarea {
+  resize: vertical;
+}
+.page .card input:focus,
+.page .card textarea:focus {
   outline: 2px solid #8da4c5;
   outline-offset: 2px;
 }
@@ -236,7 +241,8 @@
   font-size: 26px;
   text-align: center;
 }
-.card input::placeholder {
+.card input::placeholder,
+.card textarea::placeholder {
   color: #8390a2;
 }
 .primary,

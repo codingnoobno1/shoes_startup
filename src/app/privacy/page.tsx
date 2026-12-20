@@ -18,6 +18,7 @@ export default function PrivacyPolicyPage() {
         <article>
           <h2>1. Information We Collect</h2>
           <p>When you place an order or submit an enquiry, we collect your name, mobile number, email address, delivery address, PIN code, and order details. Prospective partners may also provide business name, territory, and participation tier.</p>
+          <p>When you create a customer account, we save your verified email, name, phone number and delivery details, including any landmark you provide. We store a password hash rather than your original password. These details let you sign in, see your orders and fill in your delivery address at checkout.</p>
         </article>
         <article>
           <h2>2. Payment Security</h2>
